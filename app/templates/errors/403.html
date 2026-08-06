@@ -1,0 +1,11 @@
+{% extends "base.html" %}
+{% block title %}403 - Acceso denegado{% endblock %}
+{% block content %}
+<div class="flex flex-col items-center justify-center min-h-[60vh] text-center">
+    <h1 class="text-6xl font-bold text-yellow-600 mb-4">403</h1>
+    <p class="text-xl text-gray-600 mb-6">No tiene permisos para acceder a esta pagina.</p>
+    <a href="{{ url_for('assets.list_assets') }}" class="bg-primary-900 text-white px-6 py-3 rounded-lg hover:bg-primary-700 transition">
+        Volver al Inicio
+    </a>
+</div>
+{% endblock %}

@@ -1,0 +1,12 @@
+__pycache__
+*.pyc
+*.pyo
+instance/
+.env
+*.db
+.git
+.gitignore
+node_modules/
+app/static/css/output.css
+*.md
+Zone.Identifier

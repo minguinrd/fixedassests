@@ -1,0 +1,66 @@
+{% extends "base.html" %}
+{% block title %}Categorias{% endblock %}
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-6">
+    <h1 class="text-xl md:text-2xl font-bold text-gray-800">Categorias</h1>
+    <a href="{{ url_for('categories.create_category') }}" class="bg-primary-900 hover:bg-primary-800 text-white font-medium py-2 px-4 rounded-md transition text-sm">
+        + Nueva Categoria
+    </a>
+</div>
+<div class="bg-white rounded-lg shadow overflow-hidden">
+    <div class="hidden md:block">
+        <table class="w-full">
+            <thead class="bg-gray-50">
+                <tr>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Nombre</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Descripcion</th>
+                    <th class="px-6 py-3 text-left text-xs font-medium text-gray-500 uppercase">Activos</th>
+                    <th class="px-6 py-3 text-right text-xs font-medium text-gray-500 uppercase">Acciones</th>
+                </tr>
+            </thead>
+            <tbody class="divide-y divide-gray-200">
+                {% for cat in categories %}
+                <tr class="hover:bg-gray-50">
+                    <td class="px-6 py-4 text-sm font-medium text-gray-900">{{ cat.name }}</td>
+                    <td class="px-6 py-4 text-sm text-gray-600">{{ cat.description or '-' }}</td>
+                    <td class="px-6 py-4 text-sm text-gray-600">{{ cat.assets | length }}</td>
+                    <td class="px-6 py-4 text-right text-sm space-x-2">
+                        <a href="{{ url_for('categories.edit_category', cat_id=cat.id) }}" class="text-primary-600 hover:text-primary-800">Editar</a>
+                        <form method="POST" action="{{ url_for('categories.delete_category', cat_id=cat.id) }}" class="inline" data-confirm="Eliminar esta categoria?">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="text-red-600 hover:text-red-800">Eliminar</button>
+                        </form>
+                    </td>
+                </tr>
+                {% endfor %}
+                {% if not categories %}
+                <tr>
+                    <td colspan="4" class="px-6 py-8 text-center text-gray-500">No hay categorias registradas</td>
+                </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+    <div class="md:hidden">
+        {% for cat in categories %}
+        <div class="p-4 border-b border-gray-100 last:border-b-0">
+            <div class="flex justify-between items-start mb-1">
+                <span class="font-medium text-gray-900">{{ cat.name }}</span>
+                <span class="text-xs text-gray-500 bg-gray-100 px-2 py-0.5 rounded-full">{{ cat.assets | length }} activos</span>
+            </div>
+            <p class="text-sm text-gray-500 mb-2">{{ cat.description or 'Sin descripcion' }}</p>
+            <div class="flex gap-2">
+                <a href="{{ url_for('categories.edit_category', cat_id=cat.id) }}" class="text-primary-600 hover:text-primary-800 text-sm font-medium">Editar</a>
+                <form method="POST" action="{{ url_for('categories.delete_category', cat_id=cat.id) }}" class="inline" data-confirm="Eliminar esta categoria?">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="text-red-600 hover:text-red-800 text-sm font-medium">Eliminar</button>
+                </form>
+            </div>
+        </div>
+        {% endfor %}
+        {% if not categories %}
+        <div class="p-8 text-center text-gray-500">No hay categorias registradas</div>
+        {% endif %}
+    </div>
+</div>
+{% endblock %}

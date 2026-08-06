@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+
+{% block title %}Historial de Movimientos - Activos Fijos{% endblock %}
+
+{% block content %}
+<div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-6">
+    <h1 class="text-xl md:text-2xl font-bold text-gray-800">Historial de Movimientos</h1>
+    <div class="flex flex-wrap gap-2">
+        {% if current_user.is_admin() %}
+        <a href="{{ url_for('assets.export_movements_csv_route', asset_id=selected_asset) }}" class="bg-green-600 hover:bg-green-700 text-white font-medium py-2 px-3 md:px-4 rounded-md transition text-sm">
+            CSV
+        </a>
+        <a href="{{ url_for('assets.export_movements_pdf_route', asset_id=selected_asset) }}" class="bg-red-600 hover:bg-red-700 text-white font-medium py-2 px-3 md:px-4 rounded-md transition text-sm">
+            PDF
+        </a>
+        <form method="POST" action="{{ url_for('assets.clear_movements') }}" style="display:inline" data-confirm="SEGURO que desea eliminar TODO el historial de movimientos? Esta accion no se puede deshacer.">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <button type="submit" class="bg-red-800 hover:bg-red-900 text-white font-medium py-2 px-3 md:px-4 rounded-md transition text-sm">
+                Limpiar Todo
+            </button>
+        </form>
+        {% endif %}
+    </div>
+</div>
+
+<div class="bg-white rounded-lg shadow overflow-hidden">
+    <div class="p-3 md:p-4 border-b">
+        <form method="GET" class="flex flex-col sm:flex-row sm:items-end gap-3">
+            <div class="flex-1">
+                <label class="block text-sm font-medium text-gray-700 mb-1">Filtrar por activo</label>
+                <select name="asset_id" class="w-full border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500 text-sm">
+                    <option value="">Todos los activos</option>
+                    {% for asset in assets %}
+                    <option value="{{ asset.id }}" {% if selected_asset == asset.id|string %}selected{% endif %}>
+                        {{ asset.codigo_interno }} - {{ asset.description }}
+                    </option>
+                    {% endfor %}
+                </select>
+            </div>
+            <div class="flex gap-2">
+                <button type="submit" class="bg-primary-900 hover:bg-primary-800 text-white px-4 py-2 rounded text-sm">
+                    Filtrar
+                </button>
+                {% if selected_asset %}
+                <a href="{{ url_for('assets.movements') }}" class="bg-gray-300 hover:bg-gray-400 text-gray-700 px-4 py-2 rounded text-sm">
+                    Limpiar
+                </a>
+                {% endif %}
+            </div>
+        </form>
+    </div>
+
+    {% if movements %}
+    <div class="hidden md:block overflow-x-auto">
+        <table class="min-w-full divide-y divide-gray-200">
+            <thead class="bg-gray-50">
+                <tr>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Fecha</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Codigo</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">MSP</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Nac.</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Descripcion</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Origen</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Destino</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Movido por</th>
+                    <th class="px-4 py-3 text-left text-xs font-medium text-gray-500 uppercase">Notas</th>
+                    {% if current_user.is_admin() %}
+                    <th class="px-4 py-3 text-right text-xs font-medium text-gray-500 uppercase">Acciones</th>
+                    {% endif %}
+                </tr>
+            </thead>
+            <tbody class="bg-white divide-y divide-gray-200">
+                {% for movement in movements %}
+                <tr class="hover:bg-gray-50">
+                    <td class="px-4 py-3 text-sm text-gray-900">
+                        {{ movement.moved_at|to_local_str('%d/%m/%Y %H:%M') }}
+                    </td>
+                    <td class="px-4 py-3 text-sm">
+                        <a href="{{ url_for('assets.view_asset', asset_id=movement.asset.id) }}" class="text-primary-600 hover:text-primary-800 font-medium">
+                            {{ movement.asset.codigo_interno }}
+                        </a>
+                    </td>
+                    <td class="px-4 py-3 text-sm text-gray-600">{{ movement.asset.codigo_msp or '-' }}</td>
+                    <td class="px-4 py-3 text-sm text-gray-600">{{ movement.asset.codigo_nacional or '-' }}</td>
+                    <td class="px-4 py-3 text-sm text-gray-900">{{ movement.asset.description }}</td>
+                    <td class="px-4 py-3 text-sm text-gray-900">
+                        {% if movement.from_location %}
+                            {{ movement.from_location.name }}
+                        {% else %}
+                            <span class="text-gray-400 italic">Sin ubicacion</span>
+                        {% endif %}
+                    </td>
+                    <td class="px-4 py-3 text-sm text-gray-900">
+                        {% if movement.to_location %}
+                            {{ movement.to_location.name }}
+                        {% else %}
+                            <span class="text-gray-400 italic">Sin ubicacion</span>
+                        {% endif %}
+                    </td>
+                    <td class="px-4 py-3 text-sm text-gray-900">{{ movement.user.full_name }}</td>
+                    <td class="px-4 py-3 text-sm text-gray-500">
+                        {% if movement.notes %}
+                            {{ movement.notes }}
+                        {% else %}
+                            <span class="text-gray-300">-</span>
+                        {% endif %}
+                    </td>
+                    {% if current_user.is_admin() %}
+                    <td class="px-4 py-3 text-right text-sm">
+                        <form method="POST" action="{{ url_for('assets.delete_movement', movement_id=movement.id) }}" class="inline" data-confirm="Eliminar este registro de movimiento?">
+                            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                            <button type="submit" class="text-red-600 hover:text-red-800">Eliminar</button>
+                        </form>
+                    </td>
+                    {% endif %}
+                </tr>
+                {% endfor %}
+            </tbody>
+        </table>
+    </div>
+    <div class="md:hidden">
+        {% for movement in movements %}
+        <div class="p-4 border-b border-gray-100 last:border-b-0">
+            <div class="flex justify-between items-start mb-1">
+                <a href="{{ url_for('assets.view_asset', asset_id=movement.asset.id) }}" class="font-mono font-medium text-primary-900 text-sm">{{ movement.asset.codigo_interno }}</a>
+                <span class="text-xs text-gray-400">{{ movement.moved_at|to_local_str('%d/%m/%Y %H:%M') }}</span>
+            </div>
+            <p class="text-xs text-gray-600 mb-1 truncate">{{ movement.asset.description }}</p>
+            <div class="text-xs text-gray-500 space-y-0.5">
+                <p>{{ movement.from_location.name if movement.from_location else 'Sin ubicacion' }} → {{ movement.to_location.name if movement.to_location else 'Sin ubicacion' }}</p>
+                <p>Por: {{ movement.user.full_name }}</p>
+                {% if movement.notes %}
+                <p class="italic text-gray-400">{{ movement.notes }}</p>
+                {% endif %}
+            </div>
+            {% if current_user.is_admin() %}
+            <div class="mt-2 pt-2 border-t border-gray-100">
+                <form method="POST" action="{{ url_for('assets.delete_movement', movement_id=movement.id) }}" data-confirm="Eliminar este registro de movimiento?">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="text-red-600 hover:text-red-800 text-xs font-medium">Eliminar</button>
+                </form>
+            </div>
+            {% endif %}
+        </div>
+        {% endfor %}
+    </div>
+    {% else %}
+    <div class="p-8 text-center text-gray-500">
+        <p>No hay movimientos registrados.</p>
+    </div>
+    {% endif %}
+</div>
+{% endblock %}

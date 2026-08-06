@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+{% block title %}Checklist Inspeccion #{{ inspection.id }}{% endblock %}
+{% block content %}
+<div class="max-w-6xl mx-auto">
+    <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-6">
+        <div>
+            <h1 class="text-xl md:text-2xl font-bold text-gray-800">Checklist de Inspeccion #{{ inspection.id }}</h1>
+            <p class="text-sm text-gray-500 mt-1">
+                Creada: {{ inspection.inspection_date|to_local_str('%d/%m/%Y %H:%M') }} |
+                Inspector: {{ inspection.inspector.full_name }} |
+                Activos: {{ items|length }}
+            </p>
+        </div>
+        <a href="{{ url_for('inspections.list_inspections') }}" class="bg-gray-200 hover:bg-gray-300 text-gray-700 font-medium py-2 px-4 rounded-md transition text-sm">
+            Volver
+        </a>
+    </div>
+
+    <form method="POST" id="checklist-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+        <div class="bg-white rounded-lg shadow overflow-hidden">
+            <div class="p-3 md:p-4 bg-gray-50 border-b">
+                <div class="flex flex-col md:flex-row md:flex-wrap md:items-center md:justify-between gap-3">
+                    <div class="flex flex-wrap items-center gap-3 md:gap-4 text-sm">
+                        <span class="text-gray-600">
+                            Verificados: <span id="verified-count" class="font-bold text-green-600">0</span>
+                        </span>
+                        <span class="text-gray-600">
+                            En otra ubicacion: <span id="pending-count" class="font-bold text-red-600">{{ items|length }}</span>
+                        </span>
+                        <span class="text-gray-600">
+                            Total: <span class="font-bold">{{ items|length }}</span>
+                        </span>
+                    </div>
+                    <div class="flex gap-2">
+                        <button type="submit" name="mark_complete" value="0" class="flex-1 md:flex-none bg-yellow-500 hover:bg-yellow-600 text-white font-medium py-2 px-4 rounded-md transition text-sm">
+                            Guardar Borrador
+                        </button>
+                        <button type="submit" name="mark_complete" value="1" class="flex-1 md:flex-none bg-green-600 hover:bg-green-700 text-white font-medium py-2 px-4 rounded-md transition text-sm">
+                            Completar Inspeccion
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div id="desktop-checklist" class="hidden md:block overflow-x-auto">
+                <table class="min-w-full divide-y divide-gray-200">
+                    <thead class="bg-gray-50">
+                        <tr>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase w-12">#</th>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase">Codigo</th>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase">Codigo MSP</th>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase">Codigo Nacional</th>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase">Descripcion</th>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase">Categoria</th>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase">Ubicacion Registrada</th>
+                            <th class="px-3 py-3 text-center text-xs font-medium text-gray-500 uppercase w-20">En Ubicacion</th>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase">Ubicacion Encontrada</th>
+                            <th class="px-3 py-3 text-left text-xs font-medium text-gray-500 uppercase">Notas</th>
+                        </tr>
+                    </thead>
+                    <tbody class="bg-white divide-y divide-gray-200">
+                        {% set current_location = {'name': ''} %}
+                        {% for item in items %}
+                            {% set asset_loc = item.asset.location.name if item.asset.location else 'Sin ubicacion' %}
+                            {% if asset_loc != current_location.name %}
+                                {% if current_location.update({'name': asset_loc}) %}{% endif %}
+                                <tr class="bg-primary-50">
+                                    <td colspan="10" class="px-3 py-2 text-sm font-bold text-primary-900">
+                                        {{ asset_loc }}
+                                    </td>
+                                </tr>
+                            {% endif %}
+                            <tr class="hover:bg-gray-50 checklist-row" data-asset-id="{{ item.asset.id }}">
+                                <td class="px-3 py-3 text-sm text-gray-500">{{ loop.index }}</td>
+                                <td class="px-3 py-3 text-sm">
+                                    <span class="font-mono font-bold text-primary-900">{{ item.asset.codigo_interno }}</span>
+                                </td>
+                                <td class="px-3 py-3 text-sm text-gray-600">{{ item.asset.codigo_msp or '-' }}</td>
+                                <td class="px-3 py-3 text-sm text-gray-600">{{ item.asset.codigo_nacional or '-' }}</td>
+                                <td class="px-3 py-3 text-sm text-gray-900">{{ item.asset.description }}</td>
+                                <td class="px-3 py-3 text-sm text-gray-600">{{ item.asset.category.name if item.asset.category else '-' }}</td>
+                                <td class="px-3 py-3 text-sm text-gray-900">{{ asset_loc }}</td>
+                                <td class="px-3 py-3 text-center">
+                                    <input type="checkbox" name="item_{{ item.asset.id }}_verified"
+                                        class="location-checkbox w-5 h-5 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
+                                        {% if item.location_verified %}checked{% endif %}
+                                        onchange="updateCounters()">
+                                </td>
+                                <td class="px-3 py-3">
+                                    <select name="item_{{ item.asset.id }}_location_found" class="location-found-select border border-gray-300 rounded-md px-2 py-1 text-sm w-full {% if item.location_verified %}hidden{% endif %}">
+                                        <option value="">Sin especificar</option>
+                                        {% for loc in locations %}
+                                        <option value="{{ loc.id }}" {% if item.location_found_id == loc.id %}selected{% endif %}>{{ loc.name }}</option>
+                                        {% endfor %}
+                                    </select>
+                                </td>
+                                <td class="px-3 py-3">
+                                    <input type="text" name="item_{{ item.asset.id }}_notes"
+                                        value="{{ item.notes or '' }}"
+                                        class="border border-gray-300 rounded-md px-2 py-1 text-sm w-full"
+                                        placeholder="Notas...">
+                                </td>
+                            </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+
+            <div id="mobile-checklist" class="md:hidden">
+                {% set current_location = {'name': ''} %}
+                {% for item in items %}
+                    {% set asset_loc = item.asset.location.name if item.asset.location else 'Sin ubicacion' %}
+                    {% if asset_loc != current_location.name %}
+                        {% if current_location.update({'name': asset_loc}) %}{% endif %}
+                        <div class="px-4 py-2 bg-primary-50 border-b border-primary-100">
+                            <p class="text-sm font-bold text-primary-900">{{ asset_loc }}</p>
+                        </div>
+                    {% endif %}
+                    <div class="p-4 border-b border-gray-100 checklist-row" data-asset-id="{{ item.asset.id }}">
+                        <div class="flex justify-between items-start mb-2">
+                            <div>
+                                <span class="font-mono font-bold text-primary-900 text-sm">{{ item.asset.codigo_interno }}</span>
+                                <span class="text-xs text-gray-400 ml-2">#{{ loop.index }}</span>
+                            </div>
+                            <input type="checkbox" name="item_{{ item.asset.id }}_verified"
+                                class="location-checkbox w-5 h-5 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
+                                {% if item.location_verified %}checked{% endif %}
+                                onchange="updateCounters()">
+                        </div>
+                        <div class="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-gray-500 mb-2">
+                            {% if item.asset.codigo_msp %}<span>MSP: {{ item.asset.codigo_msp }}</span>{% endif %}
+                            {% if item.asset.codigo_nacional %}<span>Nacional: {{ item.asset.codigo_nacional }}</span>{% endif %}
+                        </div>
+                        <p class="text-sm text-gray-700 mb-2">{{ item.asset.description }}</p>
+                        <div class="space-y-2">
+                            <div class="location-found-select {% if item.location_verified %}hidden{% endif %}">
+                                <label class="text-xs text-gray-500">Ubicacion encontrada:</label>
+                                <select name="item_{{ item.asset.id }}_location_found" class="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm mt-1">
+                                    <option value="">Sin especificar</option>
+                                    {% for loc in locations %}
+                                    <option value="{{ loc.id }}" {% if item.location_found_id == loc.id %}selected{% endif %}>{{ loc.name }}</option>
+                                    {% endfor %}
+                                </select>
+                            </div>
+                            <div>
+                                <label class="text-xs text-gray-500">Notas:</label>
+                                <input type="text" name="item_{{ item.asset.id }}_notes"
+                                    value="{{ item.notes or '' }}"
+                                    class="w-full border border-gray-300 rounded-md px-2 py-1.5 text-sm mt-1"
+                                    placeholder="Notas...">
+                            </div>
+                        </div>
+                    </div>
+                {% endfor %}
+            </div>
+        </div>
+    </form>
+</div>
+
+<script>
+document.addEventListener('DOMContentLoaded', function() {
+    var checkboxes = document.querySelectorAll('.location-checkbox');
+    checkboxes.forEach(function(cb) {
+        cb.addEventListener('change', function() {
+            var row = this.closest('tr, .checklist-row');
+            var select = row.querySelector('.location-found-select');
+            if (this.checked) {
+                select.classList.add('hidden');
+                select.value = '';
+            } else {
+                select.classList.remove('hidden');
+            }
+        });
+        cb.dispatchEvent(new Event('change'));
+    });
+    updateCounters();
+});
+
+function updateCounters() {
+    var desktopEl = document.getElementById('desktop-checklist');
+    var activeContainer = (desktopEl && desktopEl.offsetParent !== null)
+        ? desktopEl
+        : document.getElementById('mobile-checklist');
+
+    var total = activeContainer.querySelectorAll('.location-checkbox').length;
+    var verified = activeContainer.querySelectorAll('.location-checkbox:checked').length;
+    document.getElementById('verified-count').textContent = verified;
+    document.getElementById('pending-count').textContent = total - verified;
+}
+</script>
+{% endblock %}

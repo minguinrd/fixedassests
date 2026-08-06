@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}Importar Activos - Activos Fijos{% endblock %}
+
+{% block content %}
+<div class="max-w-2xl mx-auto">
+    <h1 class="text-xl md:text-2xl font-bold text-gray-800 mb-6">Importar Activos desde CSV</h1>
+
+    <div class="bg-white rounded-lg shadow p-4 md:p-6 mb-6">
+        <h2 class="text-base md:text-lg font-semibold text-gray-800 mb-4">Formato esperado</h2>
+        <p class="text-sm text-gray-600 mb-4">
+            El archivo CSV debe contener las siguientes columnas en este orden:
+        </p>
+        <div class="bg-gray-50 rounded-md p-3 md:p-4 mb-4 font-mono text-sm text-gray-700 overflow-x-auto">
+            <div class="font-bold mb-1">Codigo Interno,Codigo MSP,Codigo Nacional,Descripcion,Color,Categoria,Ubicacion,Estado</div>
+        </div>
+        <ul class="text-sm text-gray-600 space-y-1 mb-4">
+            <li><strong>Codigo Interno:</strong> Se generara automaticamente (ignorar valor en CSV)</li>
+            <li><strong>Codigo MSP:</strong> Opcional</li>
+            <li><strong>Codigo Nacional:</strong> Opcional</li>
+            <li><strong>Descripcion:</strong> Requerido</li>
+            <li><strong>Color:</strong> Opcional</li>
+            <li><strong>Categoria:</strong> Se creara automaticamente si no existe</li>
+            <li><strong>Ubicacion:</strong> Se creara automaticamente si no existe</li>
+            <li><strong>Estado:</strong> Activo, En Mantenimiento, Dado de Baja, Robado/Perdida (por defecto: Activo)</li>
+        </ul>
+        <a href="{{ url_for('assets.import_template') }}" class="inline-block text-primary-600 hover:text-primary-800 text-sm font-medium">
+            Descargar plantilla CSV
+        </a>
+    </div>
+
+    <div class="bg-white rounded-lg shadow p-4 md:p-6">
+        <form method="POST" enctype="multipart/form-data">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <div class="mb-4">
+                <label for="file" class="block text-sm font-medium text-gray-700 mb-2">Seleccionar archivo CSV</label>
+                <input type="file" id="file" name="file" accept=".csv" required
+                    class="w-full text-sm text-gray-500 file:mr-4 file:py-2 file:px-4 file:rounded-md file:border-0 file:text-sm file:font-medium file:bg-primary-100 file:text-primary-700 hover:file:bg-primary-200">
+            </div>
+            <div class="flex flex-col sm:flex-row gap-3">
+                <button type="submit" class="bg-primary-900 hover:bg-primary-800 text-white font-medium py-2 px-4 rounded-md transition">
+                    Importar
+                </button>
+                <a href="{{ url_for('assets.list_assets') }}" class="bg-gray-200 hover:bg-gray-300 text-gray-700 font-medium py-2 px-4 rounded-md transition text-center">
+                    Cancelar
+                </a>
+            </div>
+        </form>
+    </div>
+</div>
+{% endblock %}

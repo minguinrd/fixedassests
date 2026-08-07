@@ -32,6 +32,9 @@
                         <span class="text-gray-600">
                             Total: <span class="font-bold">{{ items|length }}</span>
                         </span>
+                        <span class="text-gray-600">
+                            Mostrando: <span id="visible-count" class="font-bold">{{ items|length }}</span>
+                        </span>
                     </div>
                     <div class="flex gap-2">
                         <button type="submit" name="mark_complete" value="0" class="flex-1 md:flex-none bg-yellow-500 hover:bg-yellow-600 text-white font-medium py-2 px-4 rounded-md transition text-sm">
@@ -40,6 +43,25 @@
                         <button type="submit" name="mark_complete" value="1" class="flex-1 md:flex-none bg-green-600 hover:bg-green-700 text-white font-medium py-2 px-4 rounded-md transition text-sm">
                             Completar Inspeccion
                         </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="p-3 md:p-4 bg-white border-b">
+                <div class="flex flex-col md:flex-row gap-3">
+                    <div class="flex-1">
+                        <label for="search-input" class="block text-xs font-medium text-gray-500 mb-1">Buscar por Codigo / MSP / Nacional</label>
+                        <input type="text" id="search-input" placeholder="Escriba para filtrar..."
+                            class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:ring-primary-500 focus:border-primary-500">
+                    </div>
+                    <div class="md:w-64">
+                        <label for="location-filter" class="block text-xs font-medium text-gray-500 mb-1">Filtrar por Ubicacion</label>
+                        <select id="location-filter" class="w-full border border-gray-300 rounded-md px-3 py-2 text-sm focus:ring-primary-500 focus:border-primary-500">
+                            <option value="">Todas las ubicaciones</option>
+                            {% for loc in locations %}
+                            <option value="{{ loc.name }}">{{ loc.name }}</option>
+                            {% endfor %}
+                        </select>
                     </div>
                 </div>
             </div>
@@ -66,13 +88,17 @@
                             {% set asset_loc = item.asset.location.name if item.asset.location else 'Sin ubicacion' %}
                             {% if asset_loc != current_location.name %}
                                 {% if current_location.update({'name': asset_loc}) %}{% endif %}
-                                <tr class="bg-primary-50">
+                                <tr class="bg-primary-50 location-group-header" data-location="{{ asset_loc }}">
                                     <td colspan="10" class="px-3 py-2 text-sm font-bold text-primary-900">
                                         {{ asset_loc }}
                                     </td>
                                 </tr>
                             {% endif %}
-                            <tr class="hover:bg-gray-50 checklist-row" data-asset-id="{{ item.asset.id }}">
+                            <tr class="hover:bg-gray-50 checklist-row" data-asset-id="{{ item.asset.id }}"
+                                data-codigo="{{ item.asset.codigo_interno }}"
+                                data-codigo-msp="{{ item.asset.codigo_msp or '' }}"
+                                data-codigo-nacional="{{ item.asset.codigo_nacional or '' }}"
+                                data-location="{{ asset_loc }}">
                                 <td class="px-3 py-3 text-sm text-gray-500">{{ loop.index }}</td>
                                 <td class="px-3 py-3 text-sm">
                                     <span class="font-mono font-bold text-primary-900">{{ item.asset.codigo_interno }}</span>
@@ -114,11 +140,15 @@
                     {% set asset_loc = item.asset.location.name if item.asset.location else 'Sin ubicacion' %}
                     {% if asset_loc != current_location.name %}
                         {% if current_location.update({'name': asset_loc}) %}{% endif %}
-                        <div class="px-4 py-2 bg-primary-50 border-b border-primary-100">
+                        <div class="px-4 py-2 bg-primary-50 border-b border-primary-100 location-group-header" data-location="{{ asset_loc }}">
                             <p class="text-sm font-bold text-primary-900">{{ asset_loc }}</p>
                         </div>
                     {% endif %}
-                    <div class="p-4 border-b border-gray-100 checklist-row" data-asset-id="{{ item.asset.id }}">
+                    <div class="p-4 border-b border-gray-100 checklist-row" data-asset-id="{{ item.asset.id }}"
+                        data-codigo="{{ item.asset.codigo_interno }}"
+                        data-codigo-msp="{{ item.asset.codigo_msp or '' }}"
+                        data-codigo-nacional="{{ item.asset.codigo_nacional or '' }}"
+                        data-location="{{ asset_loc }}">
                         <div class="flex justify-between items-start mb-2">
                             <div>
                                 <span class="font-mono font-bold text-primary-900 text-sm">{{ item.asset.codigo_interno }}</span>
@@ -184,10 +214,89 @@ function updateCounters() {
         ? desktopEl
         : document.getElementById('mobile-checklist');
 
-    var total = activeContainer.querySelectorAll('.location-checkbox').length;
-    var verified = activeContainer.querySelectorAll('.location-checkbox:checked').length;
+    var visibleRows = activeContainer.querySelectorAll('.checklist-row:not(.filtered-out)');
+    var total = visibleRows.length;
+    var verified = 0;
+    visibleRows.forEach(function(row) {
+        var cb = row.querySelector('.location-checkbox');
+        if (cb && cb.checked) verified++;
+    });
     document.getElementById('verified-count').textContent = verified;
     document.getElementById('pending-count').textContent = total - verified;
+    document.getElementById('visible-count').textContent = total;
 }
+
+(function() {
+    var searchInput = document.getElementById('search-input');
+    var locationFilter = document.getElementById('location-filter');
+
+    function applyFilters() {
+        var term = (searchInput.value || '').toLowerCase().trim();
+        var loc = locationFilter.value;
+
+        var desktopRows = document.querySelectorAll('#desktop-checklist .checklist-row');
+        var mobileRows = document.querySelectorAll('#mobile-checklist .checklist-row');
+
+        function filterRow(row) {
+            var matchSearch = true;
+            var matchLocation = true;
+
+            if (term) {
+                var codigo = (row.getAttribute('data-codigo') || '').toLowerCase();
+                var codigoMsp = (row.getAttribute('data-codigo-msp') || '').toLowerCase();
+                var codigoNac = (row.getAttribute('data-codigo-nacional') || '').toLowerCase();
+                matchSearch = codigo.indexOf(term) !== -1 || codigoMsp.indexOf(term) !== -1 || codigoNac.indexOf(term) !== -1;
+            }
+
+            if (loc) {
+                matchLocation = (row.getAttribute('data-location') || '') === loc;
+            }
+
+            if (matchSearch && matchLocation) {
+                row.classList.remove('filtered-out');
+            } else {
+                row.classList.add('filtered-out');
+            }
+        }
+
+        desktopRows.forEach(filterRow);
+        mobileRows.forEach(filterRow);
+
+        var desktopHeaders = document.querySelectorAll('#desktop-checklist .location-group-header');
+        var mobileHeaders = document.querySelectorAll('#mobile-checklist .location-group-header');
+        var containerRows = desktopRows.length > 0 ? desktopRows : mobileRows;
+        var headers = desktopRows.length > 0 ? desktopHeaders : mobileHeaders;
+
+        headers.forEach(function(hdr) {
+            var hdrLoc = hdr.getAttribute('data-location');
+            var siblingVisible = false;
+            containerRows.forEach(function(row) {
+                if (row.getAttribute('data-location') === hdrLoc && !row.classList.contains('filtered-out')) {
+                    siblingVisible = true;
+                }
+            });
+            if (siblingVisible) {
+                hdr.classList.remove('filtered-out');
+            } else {
+                hdr.classList.add('filtered-out');
+            }
+        });
+
+        document.querySelectorAll('.filtered-out').forEach(function(el) {
+            el.style.display = 'none';
+        });
+        var allRows = document.querySelectorAll('.checklist-row, .location-group-header');
+        allRows.forEach(function(el) {
+            if (!el.classList.contains('filtered-out')) {
+                el.style.display = '';
+            }
+        });
+
+        updateCounters();
+    }
+
+    searchInput.addEventListener('input', applyFilters);
+    locationFilter.addEventListener('change', applyFilters);
+})();
 </script>
 {% endblock %}

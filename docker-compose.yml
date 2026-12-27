@@ -5,6 +5,7 @@ services:
       - "5000:5000"
     volumes:
       - ./instance:/app/instance
+      - ./instance/images:/app/app/static/images
     environment:
       - SECRET_KEY=${SECRET_KEY:?SECRET_KEY is required}
       - DATABASE_URL=sqlite:////app/instance/fixedassets.db

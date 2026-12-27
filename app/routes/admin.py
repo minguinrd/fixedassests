@@ -1,38 +1,43 @@
 import os
-import shutil
+import sqlite3
+import tempfile
 import uuid
-from datetime import datetime
+from contextlib import closing
+from datetime import datetime, timezone
 
 from flask import Blueprint, current_app, flash, redirect, render_template, request, send_file, url_for
-from flask_login import current_user, login_required
+from flask_login import login_required
 
 from app import db
-from app.models import AuditLog, Settings
 from app.utils import format_local_time
+from app.utils.audit import log_audit
 from app.utils.decorators import admin_required
 from app.utils.helpers import get_or_create_settings
 
 admin_bp = Blueprint("admin", __name__, url_prefix="/admin")
 
 
-def _log_audit(action, resource, resource_id=None, details=None):
-    log = AuditLog(
-        user_id=current_user.id if current_user.is_authenticated else None,
-        action=action,
-        resource=resource,
-        resource_id=resource_id,
-        details=details,
-        ip_address=request.remote_addr,
-    )
-    db.session.add(log)
-    db.session.commit()
-
-
 def _get_db_path():
-    db_uri = current_app.config["SQLALCHEMY_DATABASE_URI"]
-    if db_uri.startswith("sqlite:///"):
-        return db_uri[len("sqlite:///"):]
-    return None
+    url = db.engine.url
+    if url.get_backend_name() != "sqlite" or not url.database or url.database == ":memory:":
+        return None
+    return url.database
+
+
+def _copy_database(source, target):
+    # SQLite's backup API respects locks, unlike copying a file that other workers may be writing.
+    with closing(sqlite3.connect(source)) as src, closing(sqlite3.connect(target)) as dst:
+        src.backup(dst)
+
+
+def _is_app_database(path):
+    try:
+        with closing(sqlite3.connect(path)) as conn:
+            intact = conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
+            tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type = 'table'")}
+    except sqlite3.DatabaseError:
+        return False
+    return intact and {"user", "asset", "category", "location"} <= tables
 
 
 def _get_backups_dir():
@@ -75,8 +80,8 @@ def backup_save():
     backup_filename = f"fixedassets_{timestamp}.db"
     backup_path = os.path.join(backups_dir, backup_filename)
 
-    shutil.copy2(os.path.abspath(db_path), backup_path)
-    _log_audit("backup", "database", details=f"Created backup {backup_filename}")
+    _copy_database(db_path, backup_path)
+    log_audit("backup", "database", details=f"Created backup {backup_filename}")
     flash(f"Respaldo guardado: {backup_filename}", "success")
     return redirect(url_for("admin.backup_restore_page"))
 
@@ -120,7 +125,7 @@ def backup_delete(filename):
         return redirect(url_for("admin.backup_restore_page"))
 
     os.remove(filepath)
-    _log_audit("delete", "backup", details=f"Deleted backup {filename}")
+    log_audit("delete", "backup", details=f"Deleted backup {filename}")
     flash(f"Respaldo eliminado: {filename}", "success")
     return redirect(url_for("admin.backup_restore_page"))
 
@@ -144,15 +149,21 @@ def restore():
             flash("Configuracion de base de datos no encontrada.", "danger")
             return redirect(url_for("admin.restore"))
 
-        abs_db_path = os.path.abspath(db_path)
+        with tempfile.TemporaryDirectory() as tmp_dir:
+            upload_path = os.path.join(tmp_dir, "upload.db")
+            file.save(upload_path)
+            if not _is_app_database(upload_path):
+                flash("El archivo no es un respaldo valido de esta aplicacion.", "danger")
+                return redirect(url_for("admin.restore"))
 
-        backups_dir = _get_backups_dir()
-        timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
-        pre_restore_backup = os.path.join(backups_dir, f"pre_restore_{timestamp}.db")
-        shutil.copy2(abs_db_path, pre_restore_backup)
+            timestamp = datetime.now().strftime("%Y%m%d_%H%M%S")
+            _copy_database(db_path, os.path.join(_get_backups_dir(), f"pre_restore_{timestamp}.db"))
 
-        file.save(abs_db_path)
-        _log_audit("restore", "database", details="Database restored from uploaded file")
+            db.session.remove()  # release this request's lock on the live database
+            _copy_database(upload_path, db_path)
+
+        db.create_all()  # older backups may lack newer tables
+        log_audit("restore", "database", details="Database restored from uploaded file")
         flash("Base de datos restaurada correctamente. Se creo un respaldo de seguridad previo.", "success")
         return redirect(url_for("assets.list_assets"))
 
@@ -171,7 +182,7 @@ def backup_restore_page():
             backups.append({
                 "filename": f,
                 "size": f"{stat.st_size / 1024:.1f} KB",
-                "date": format_local_time(datetime.fromtimestamp(stat.st_mtime), "%d/%m/%Y %H:%M:%S"),
+                "date": format_local_time(datetime.fromtimestamp(stat.st_mtime, timezone.utc), "%d/%m/%Y %H:%M:%S"),
             })
 
     return render_template("admin/backup_restore.html", backups=backups)
@@ -211,7 +222,7 @@ def settings_page():
             settings.logo_path = f"images/{filename}"
 
         db.session.commit()
-        _log_audit("update", "settings", details=f"Updated app settings: {app_name}")
+        log_audit("update", "settings", details=f"Updated app settings: {app_name}")
         flash("Configuracion guardada correctamente.", "success")
         return redirect(url_for("admin.settings_page"))
 

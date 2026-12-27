@@ -173,6 +173,8 @@
 <script>
 document.addEventListener('DOMContentLoaded', function() {
     const statusData = {{ status_counts | tojson }};
+    const statusLabels = {{ status_map | tojson }};
+    const statusColors = { activo: '#22c55e', mantenimiento: '#eab308', robo: '#ef4444', baja: '#6b7280' };
     const categoryData = {{ category_counts | tojson }};
     const locationData = {{ location_counts | tojson }};
 
@@ -182,10 +184,10 @@ document.addEventListener('DOMContentLoaded', function() {
     new Chart(document.getElementById('statusChart'), {
         type: 'doughnut',
         data: {
-            labels: Object.keys(statusData),
+            labels: Object.keys(statusData).map(key => statusLabels[key] || key),
             datasets: [{
                 data: Object.values(statusData),
-                backgroundColor: ['#22c55e', '#eab308', '#ef4444', '#6b7280', '#3b82f6']
+                backgroundColor: Object.keys(statusData).map(key => statusColors[key] || '#3b82f6')
             }]
         },
         options: {

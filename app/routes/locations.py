@@ -1,8 +1,8 @@
 from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
-from flask_login import current_user, login_required
+from flask_login import login_required
 
 from app import db
-from app.models import Location
+from app.models import AssetMovement, InspectionItem, Location
 from app.utils.decorators import admin_required
 
 locations_bp = Blueprint("locations", __name__)
@@ -74,6 +74,13 @@ def delete_location(loc_id):
     if loc:
         if loc.assets:
             flash("No se puede eliminar una ubicacion que tiene activos asignados.", "danger")
+        elif (
+            AssetMovement.query.filter(
+                db.or_(AssetMovement.from_location_id == loc.id, AssetMovement.to_location_id == loc.id)
+            ).first()
+            or InspectionItem.query.filter_by(location_found_id=loc.id).first()
+        ):
+            flash("No se puede eliminar una ubicacion con movimientos o inspecciones registradas.", "danger")
         else:
             db.session.delete(loc)
             db.session.commit()

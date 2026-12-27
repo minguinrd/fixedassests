@@ -144,7 +144,7 @@
                 toast: true,
                 position: 'top-end',
                 icon: '{% if category == "success" %}success{% elif category == "danger" %}error{% elif category == "warning" %}warning{% else %}info{% endif %}',
-                title: '{{ message | e }}',
+                titleText: {{ message | tojson }},
                 showConfirmButton: false,
                 timer: 3000,
                 timerProgressBar: true
@@ -195,7 +195,7 @@
             showCancelButton: true,
             confirmButtonColor: '#d33',
             cancelButtonColor: '#6c757d',
-            confirmButtonText: 'Si, eliminar',
+            confirmButtonText: 'Si, continuar',
             cancelButtonText: 'Cancelar'
         }).then(function(result) {
             if (result.isConfirmed) el.submit();

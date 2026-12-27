@@ -1,7 +1,6 @@
 from datetime import datetime, timezone
 
 from flask_login import UserMixin
-from sqlalchemy import event
 
 from app import db, login_manager
 

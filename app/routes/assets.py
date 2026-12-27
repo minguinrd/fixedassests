@@ -5,28 +5,46 @@ from flask import Blueprint, abort, flash, make_response, redirect, render_templ
 from flask_login import current_user, login_required
 
 from app import db
-from app.models import Asset, AssetMovement, AuditLog, Category, Location, STATUSES, STATUS_MAP
+from app.models import Asset, AssetMovement, Category, Location, STATUSES, STATUS_MAP
 from app.utils.barcode import generate_barcode_image, generate_label_image
 from app.utils.codes import generate_unique_code
+from app.utils.audit import log_audit
 from app.utils.decorators import admin_required
-from app.utils import format_local_time
-from app.utils.export import export_assets_csv, export_assets_pdf, export_movements_csv, export_movements_pdf
+from app.utils.export import (
+    csv_response,
+    export_assets_csv,
+    export_assets_pdf,
+    export_movements_csv,
+    export_movements_pdf,
+    pdf_response,
+)
+from app.utils.helpers import get_or_create_settings
 from app.utils.importer import import_assets_csv
 
 assets_bp = Blueprint("assets", __name__)
 
 
-def _log_audit(action, resource, resource_id=None, details=None):
-    log = AuditLog(
-        user_id=current_user.id if current_user.is_authenticated else None,
-        action=action,
-        resource=resource,
-        resource_id=resource_id,
-        details=details,
-        ip_address=request.remote_addr,
-    )
-    db.session.add(log)
-    db.session.commit()
+def _parse_asset_form():
+    """Return (fields, error) from the submitted asset form."""
+    form = request.form
+    fields = {
+        "codigo_msp": form.get("codigo_msp", "").strip() or None,
+        "codigo_nacional": form.get("codigo_nacional", "").strip() or None,
+        "description": form.get("description", "").strip(),
+        "color": form.get("color", "").strip() or None,
+        "status": form.get("status", "activo"),
+        "category_id": form.get("category_id", type=int),
+        "location_id": form.get("location_id", type=int),
+    }
+    if not fields["description"]:
+        return None, "La descripcion es obligatoria."
+    if fields["status"] not in STATUS_MAP:
+        return None, "Estado no valido."
+    if form.get("category_id") and not db.session.get(Category, fields["category_id"] or 0):
+        return None, "Categoria no valida."
+    if form.get("location_id") and not db.session.get(Location, fields["location_id"] or 0):
+        return None, "Ubicacion no valida."
+    return fields, None
 
 
 @assets_bp.route("/")
@@ -35,8 +53,8 @@ def list_assets():
     query = Asset.query
 
     search = request.args.get("search", "").strip()
-    category_id = request.args.get("category_id", "")
-    location_id = request.args.get("location_id", "")
+    category_id = request.args.get("category_id", type=int)
+    location_id = request.args.get("location_id", type=int)
     status = request.args.get("status", "")
     group_by = request.args.get("group_by", "location")
     page = request.args.get("page", 1, type=int)
@@ -52,9 +70,9 @@ def list_assets():
             )
         )
     if category_id:
-        query = query.filter_by(category_id=int(category_id))
+        query = query.filter_by(category_id=category_id)
     if location_id:
-        query = query.filter_by(location_id=int(location_id))
+        query = query.filter_by(location_id=location_id)
     if status:
         query = query.filter_by(status=status)
 
@@ -96,22 +114,16 @@ def list_assets():
 @login_required
 def create_asset():
     if request.method == "POST":
-        codigo_interno = generate_unique_code()
-        asset = Asset(
-            codigo_interno=codigo_interno,
-            codigo_msp=request.form.get("codigo_msp", "").strip() or None,
-            codigo_nacional=request.form.get("codigo_nacional", "").strip() or None,
-            description=request.form.get("description", "").strip(),
-            color=request.form.get("color", "").strip(),
-            status=request.form.get("status", "activo"),
-            category_id=request.form.get("category_id") or None,
-            location_id=request.form.get("location_id") or None,
-        )
-        db.session.add(asset)
-        db.session.commit()
-        _log_audit("create", "asset", asset.id, f"Created asset {codigo_interno}")
-        flash(f"Activo creado con codigo: {codigo_interno}", "success")
-        return redirect(url_for("assets.view_asset", asset_id=asset.id))
+        fields, error = _parse_asset_form()
+        if error:
+            flash(error, "danger")
+        else:
+            asset = Asset(codigo_interno=generate_unique_code(), **fields)
+            db.session.add(asset)
+            db.session.commit()
+            log_audit("create", "asset", asset.id, f"Created asset {asset.codigo_interno}")
+            flash(f"Activo creado con codigo: {asset.codigo_interno}", "success")
+            return redirect(url_for("assets.view_asset", asset_id=asset.id))
 
     categories = Category.query.order_by(Category.name).all()
     locations = Location.query.order_by(Location.name).all()
@@ -135,33 +147,27 @@ def edit_asset(asset_id):
         abort(404)
 
     if request.method == "POST":
-        old_location_id = asset.location_id
-        new_location_id = request.form.get("location_id")
-        new_location_id = int(new_location_id) if new_location_id else None
+        fields, error = _parse_asset_form()
+        if error:
+            flash(error, "danger")
+        else:
+            old_location_id = asset.location_id
+            for name, value in fields.items():
+                setattr(asset, name, value)
 
-        asset.codigo_msp = request.form.get("codigo_msp", "").strip() or None
-        asset.codigo_nacional = request.form.get("codigo_nacional", "").strip() or None
-        asset.description = request.form.get("description", "").strip()
-        asset.color = request.form.get("color", "").strip()
-        asset.status = request.form.get("status", "activo")
-        asset.category_id = request.form.get("category_id") or None
-        asset.location_id = new_location_id
+            if old_location_id != asset.location_id:
+                db.session.add(AssetMovement(
+                    asset_id=asset.id,
+                    from_location_id=old_location_id,
+                    to_location_id=asset.location_id,
+                    user_id=current_user.id,
+                    notes=request.form.get("movement_notes", "").strip() or None,
+                ))
 
-        if old_location_id != new_location_id:
-            notes = request.form.get("movement_notes", "").strip() or None
-            movement = AssetMovement(
-                asset_id=asset.id,
-                from_location_id=old_location_id,
-                to_location_id=new_location_id,
-                user_id=current_user.id,
-                notes=notes,
-            )
-            db.session.add(movement)
-
-        db.session.commit()
-        _log_audit("update", "asset", asset.id, f"Updated asset {asset.codigo_interno}")
-        flash("Activo actualizado correctamente.", "success")
-        return redirect(url_for("assets.view_asset", asset_id=asset.id))
+            db.session.commit()
+            log_audit("update", "asset", asset.id, f"Updated asset {asset.codigo_interno}")
+            flash("Activo actualizado correctamente.", "success")
+            return redirect(url_for("assets.view_asset", asset_id=asset.id))
 
     categories = Category.query.order_by(Category.name).all()
     locations = Location.query.order_by(Location.name).all()
@@ -177,7 +183,7 @@ def delete_asset(asset_id):
         codigo = asset.codigo_interno
         db.session.delete(asset)
         db.session.commit()
-        _log_audit("delete", "asset", asset_id, f"Deleted asset {codigo}")
+        log_audit("delete", "asset", asset_id, f"Deleted asset {codigo}")
         flash("Activo eliminado correctamente.", "success")
     return redirect(url_for("assets.list_assets"))
 
@@ -208,7 +214,6 @@ def print_label(asset_id):
     if not asset:
         abort(404)
 
-    from app.utils.helpers import get_or_create_settings
     settings = get_or_create_settings()
 
     img = generate_label_image(
@@ -234,7 +239,6 @@ def label_preview(asset_id):
     if not asset:
         abort(404)
 
-    from app.utils.helpers import get_or_create_settings
     settings = get_or_create_settings()
 
     img = generate_label_image(
@@ -258,26 +262,18 @@ def label_preview(asset_id):
 
 @assets_bp.route("/export/csv")
 @login_required
-@admin_required
 def export_csv():
     assets = Asset.query.order_by(Asset.location_id, Asset.codigo_interno).all()
     csv_data = export_assets_csv(assets)
-    response = make_response(csv_data)
-    response.headers["Content-Type"] = "text/csv; charset=utf-8"
-    response.headers["Content-Disposition"] = "attachment; filename=activos_fijos.csv"
-    return response
+    return csv_response(csv_data, "activos_fijos.csv")
 
 
 @assets_bp.route("/export/pdf")
 @login_required
-@admin_required
 def export_pdf():
     assets = Asset.query.order_by(Asset.location_id, Asset.codigo_interno).all()
     pdf_data = export_assets_pdf(assets)
-    response = make_response(pdf_data)
-    response.headers["Content-Type"] = "application/pdf"
-    response.headers["Content-Disposition"] = "attachment; filename=activos_fijos.pdf"
-    return response
+    return pdf_response(pdf_data, "activos_fijos.pdf")
 
 
 @assets_bp.route("/movements")
@@ -285,9 +281,9 @@ def export_pdf():
 def movements():
     query = AssetMovement.query
 
-    asset_id = request.args.get("asset_id", "")
+    asset_id = request.args.get("asset_id", type=int)
     if asset_id:
-        query = query.filter_by(asset_id=int(asset_id))
+        query = query.filter_by(asset_id=asset_id)
 
     history = query.order_by(AssetMovement.moved_at.desc()).all()
     assets = Asset.query.order_by(Asset.codigo_interno).all()
@@ -308,7 +304,7 @@ def delete_movement(movement_id):
     if movement:
         db.session.delete(movement)
         db.session.commit()
-        _log_audit("delete", "movement", movement_id)
+        log_audit("delete", "movement", movement_id)
         flash("Movimiento eliminado.", "success")
     return redirect(url_for("assets.movements"))
 
@@ -319,43 +315,35 @@ def delete_movement(movement_id):
 def clear_movements():
     AssetMovement.query.delete()
     db.session.commit()
-    _log_audit("clear", "movements", details="Cleared all movements")
+    log_audit("clear", "movements", details="Cleared all movements")
     flash("Historial de movimientos limpiado.", "success")
     return redirect(url_for("assets.movements"))
 
 
 @assets_bp.route("/movements/export/csv")
 @login_required
-@admin_required
 def export_movements_csv_route():
-    asset_id = request.args.get("asset_id", "")
+    asset_id = request.args.get("asset_id", type=int)
     query = AssetMovement.query
     if asset_id:
-        query = query.filter_by(asset_id=int(asset_id))
+        query = query.filter_by(asset_id=asset_id)
     movements = query.order_by(AssetMovement.to_location_id, AssetMovement.moved_at.desc()).all()
 
     csv_data = export_movements_csv(movements)
-    response = make_response(csv_data)
-    response.headers["Content-Type"] = "text/csv; charset=utf-8"
-    response.headers["Content-Disposition"] = "attachment; filename=historial_movimientos.csv"
-    return response
+    return csv_response(csv_data, "historial_movimientos.csv")
 
 
 @assets_bp.route("/movements/export/pdf")
 @login_required
-@admin_required
 def export_movements_pdf_route():
-    asset_id = request.args.get("asset_id", "")
+    asset_id = request.args.get("asset_id", type=int)
     query = AssetMovement.query
     if asset_id:
-        query = query.filter_by(asset_id=int(asset_id))
+        query = query.filter_by(asset_id=asset_id)
     movements = query.order_by(AssetMovement.to_location_id, AssetMovement.moved_at.desc()).all()
 
     pdf_data = export_movements_pdf(movements)
-    response = make_response(pdf_data)
-    response.headers["Content-Type"] = "application/pdf"
-    response.headers["Content-Disposition"] = "attachment; filename=historial_movimientos.pdf"
-    return response
+    return pdf_response(pdf_data, "historial_movimientos.pdf")
 
 
 @assets_bp.route("/import", methods=["GET", "POST"])
@@ -381,11 +369,14 @@ def import_assets():
         result = import_assets_csv(content)
 
         if result["created"] > 0:
-            _log_audit("import", "assets", details=f"Imported {result['created']} assets")
+            log_audit("import", "assets", details=f"Imported {result['created']} assets")
             flash(f"{result['created']} activo(s) importado(s) correctamente.", "success")
 
         if result["skipped"]:
-            skipped_msgs = [f"Linea {s['line']}: {s['reason']}" for s in result["skipped"]]
+            # Flash messages live in the session cookie (4 KB limit), so only show the first ones.
+            skipped_msgs = [f"Linea {s['line']}: {s['reason']}" for s in result["skipped"][:10]]
+            if len(result["skipped"]) > 10:
+                skipped_msgs.append("...")
             flash(f"{len(result['skipped'])} fila(s) omitida(s): " + "; ".join(skipped_msgs), "warning")
 
         if result["created"] == 0 and not result["skipped"]:

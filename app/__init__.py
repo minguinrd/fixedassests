@@ -100,6 +100,7 @@ def _register_blueprints(app):
     from app.routes.admin import admin_bp
     from app.routes.dashboard import dashboard_bp
     from app.routes.inspections import inspections_bp
+    from app.routes.pwa import pwa_bp
 
     app.register_blueprint(auth_bp)
     app.register_blueprint(assets_bp)
@@ -108,6 +109,7 @@ def _register_blueprints(app):
     app.register_blueprint(admin_bp)
     app.register_blueprint(dashboard_bp)
     app.register_blueprint(inspections_bp)
+    app.register_blueprint(pwa_bp)
 
 
 def _register_context_processors(app):

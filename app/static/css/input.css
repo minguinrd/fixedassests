@@ -1,3 +1,31 @@
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
+
+
+/* Phone defaults, after the utilities so they win: 44px touch targets, and 16px
+   fields because iOS zooms into anything smaller. */
+@media (max-width: 767px) {
+    main input:not([type="checkbox"]):not([type="hidden"]),
+    main select,
+    main textarea {
+        min-height: 44px;
+        font-size: 16px !important; /* outranks text-sm */
+    }
+
+    main button,
+    main a.rounded-md {
+        min-height: 44px;
+    }
+
+    main a.rounded-md {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+    }
+
+    main input[type="checkbox"] {
+        width: 28px;
+        height: 28px;
+    }
+}

@@ -1,7 +1,7 @@
 {% extends "base.html" %}
 {% block title %}Checklist Inspeccion #{{ inspection.id }}{% endblock %}
 {% block content %}
-<div class="max-w-6xl mx-auto">
+<div class="max-w-6xl mx-auto pb-16 md:pb-0">
     <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-6">
         <div>
             <h1 class="text-xl md:text-2xl font-bold text-gray-800">Checklist de Inspeccion #{{ inspection.id }}</h1>
@@ -36,7 +36,7 @@
                             Mostrando: <span id="visible-count" class="font-bold">{{ items|length }}</span>
                         </span>
                     </div>
-                    <div class="flex gap-2">
+                    <div class="fixed inset-x-0 bottom-[calc(4rem+env(safe-area-inset-bottom))] z-20 p-3 bg-white border-t border-gray-200 md:static md:p-0 md:bg-transparent md:border-0 flex gap-2">
                         <button type="submit" name="mark_complete" value="0" class="flex-1 md:flex-none bg-yellow-500 hover:bg-yellow-600 text-white font-medium py-2 px-4 rounded-md transition text-sm">
                             Guardar Borrador
                         </button>
@@ -109,7 +109,7 @@
                                 <td class="px-3 py-3 text-sm text-gray-600">{{ item.asset.category.name if item.asset.category else '-' }}</td>
                                 <td class="px-3 py-3 text-sm text-gray-900">{{ asset_loc }}</td>
                                 <td class="px-3 py-3 text-center">
-                                    <input type="checkbox" name="item_{{ item.asset.id }}_verified"
+                                    <input type="checkbox" name="item_{{ item.asset.id }}_verified" aria-label="{{ item.asset.codigo_interno }} en ubicacion"
                                         class="location-checkbox w-5 h-5 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
                                         {% if item.location_verified %}checked{% endif %}>
                                 </td>
@@ -153,7 +153,7 @@
                                 <span class="font-mono font-bold text-primary-900 text-sm">{{ item.asset.codigo_interno }}</span>
                                 <span class="text-xs text-gray-400 ml-2">#{{ loop.index }}</span>
                             </div>
-                            <input type="checkbox" name="item_{{ item.asset.id }}_verified"
+                            <input type="checkbox" name="item_{{ item.asset.id }}_verified" aria-label="{{ item.asset.codigo_interno }} en ubicacion"
                                 class="location-checkbox w-5 h-5 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
                                 {% if item.location_verified %}checked{% endif %}>
                         </div>

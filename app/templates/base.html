@@ -2,7 +2,11 @@
 <html lang="es">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
+    <meta name="theme-color" content="#1e3a5f">
+    <meta name="apple-mobile-web-app-capable" content="yes">
+    <link rel="manifest" href="{{ url_for('pwa.manifest') }}">
+    <link rel="apple-touch-icon" href="{{ url_for('static', filename='icons/icon-180.png') }}">
     <title>{% block title %}{{ settings.app_name }}{% endblock %}</title>
     <link rel="icon" type="image/svg+xml" href="{{ url_for('static', filename='favicon.svg') }}">
     <link rel="stylesheet" href="{{ url_for('static', filename='css/output.css') }}">
@@ -10,16 +14,11 @@
 </head>
 <body class="bg-gray-100 min-h-screen">
     {% if current_user.is_authenticated %}
-    <nav class="bg-primary-900 text-white shadow-lg relative z-50">
+    <nav class="bg-primary-900 text-white shadow-lg sticky top-0 z-50">
         <div class="max-w-7xl mx-auto px-4">
             <div class="flex justify-between h-14 md:h-16">
-                <div class="flex items-center space-x-3 md:space-x-8">
-                    <button onclick="toggleMobileMenu()" class="md:hidden p-2 -ml-2 rounded-md hover:bg-primary-700 transition" aria-label="Menu">
-                        <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/>
-                        </svg>
-                    </button>
-                    <a href="{{ url_for('assets.list_assets') }}" class="flex items-center space-x-2 font-bold text-lg">
+                <div class="flex items-center h-full space-x-3 md:space-x-8">
+                    <a href="{{ url_for('assets.list_assets') }}" class="flex items-center h-full space-x-2 font-bold text-lg">
                         {% if settings.logo_path %}
                         <img src="{{ url_for('static', filename=settings.logo_path) }}" alt="Logo" class="w-7 h-7 md:w-8 md:h-8 object-contain">
                         {% else %}
@@ -27,7 +26,7 @@
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 21V5a2 2 0 00-2-2H7a2 2 0 00-2 2v16m14 0h2m-2 0h-5m-9 0H3m2 0h5M9 7h1m-1 4h1m4-4h1m-1 4h1m-5 10v-5a1 1 0 011-1h2a1 1 0 011 1v5m-4 0h4"/>
                         </svg>
                         {% endif %}
-                        <span class="hidden sm:inline">{{ settings.app_name }}</span>
+                        <span class="truncate max-w-[60vw]">{{ settings.app_name }}</span>
                     </a>
                     <div class="hidden md:flex items-center space-x-4">
                         <a href="{{ url_for('dashboard.index') }}" class="hover:text-primary-200 transition">Dashboard</a>
@@ -57,7 +56,7 @@
                 <div class="flex items-center space-x-2 md:space-x-4">
                     <span class="hidden sm:inline text-sm text-primary-200">{{ current_user.full_name }}</span>
                     <a href="{{ url_for('auth.profile') }}" class="hidden sm:inline hover:text-primary-200 transition text-sm">Perfil</a>
-                    <a href="{{ url_for('auth.logout') }}" class="bg-primary-700 hover:bg-primary-600 px-3 py-1 rounded text-sm transition">Salir</a>
+                    <a href="{{ url_for('auth.logout') }}" class="hidden md:inline bg-primary-700 hover:bg-primary-600 px-3 py-1 rounded text-sm transition">Salir</a>
                 </div>
             </div>
         </div>
@@ -122,19 +121,44 @@
         </div>
         <div class="border-t border-primary-700 p-4">
             <p class="text-sm text-primary-200 mb-2">{{ current_user.full_name }}</p>
-            <a href="{{ url_for('auth.profile') }}" class="flex items-center px-4 py-2 mb-2 rounded-md hover:bg-primary-700 transition text-sm">
+            <button type="button" id="install-app" class="hidden w-full flex items-center px-4 py-3 rounded-md hover:bg-primary-700 transition text-sm">
+                <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16v1a3 3 0 003 3h10a3 3 0 003-3v-1m-4-4l-4 4m0 0l-4-4m4 4V4"/></svg>
+                Instalar aplicacion
+            </button>
+            <a href="{{ url_for('auth.profile') }}" class="flex items-center px-4 py-3 rounded-md hover:bg-primary-700 transition text-sm">
                 <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M16 7a4 4 0 11-8 0 4 4 0 018 0zM12 14a7 7 0 00-7 7h14a7 7 0 00-7-7z"/></svg>
                 Mi Perfil
             </a>
-            <a href="{{ url_for('auth.logout') }}" class="flex items-center px-4 py-2 rounded-md hover:bg-primary-700 transition text-sm">
+            <a href="{{ url_for('auth.logout') }}" class="flex items-center px-4 py-3 rounded-md hover:bg-primary-700 transition text-sm">
                 <svg class="w-5 h-5 mr-3" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M17 16l4-4m0 0l-4-4m4 4H7m6 4v1a3 3 0 01-3 3H6a3 3 0 01-3-3V7a3 3 0 013-3h4a3 3 0 013 3v1"/></svg>
                 Salir
             </a>
         </div>
     </div>
+    <nav id="tab-bar" aria-label="Principal" class="md:hidden fixed inset-x-0 bottom-0 z-30 bg-white border-t border-gray-200 pb-[env(safe-area-inset-bottom)]">
+        <div class="grid grid-cols-5 h-16">
+            {% for endpoint, label, icon in [
+                ('dashboard.index', 'Inicio', 'M3 12l2-2m0 0l7-7 7 7M5 10v10a1 1 0 001 1h3m10-11l2 2m-2-2v10a1 1 0 01-1 1h-3m-6 0a1 1 0 001-1v-4a1 1 0 011-1h2a1 1 0 011 1v4a1 1 0 001 1m-6 0h6'),
+                ('assets.list_assets', 'Activos', 'M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4'),
+                ('assets.create_asset', 'Nuevo', 'M12 4v16m8-8H4'),
+                ('assets.movements', 'Historial', 'M8 7h12m0 0l-4-4m4 4l-4 4m0 6H4m0 0l4 4m-4-4l4-4'),
+            ] %}
+            <a href="{{ url_for(endpoint) }}" {% if request.endpoint == endpoint %}aria-current="page"{% endif %} class="flex flex-col items-center justify-center gap-1 text-xs {{ 'text-primary-900 font-bold' if request.endpoint == endpoint else 'text-gray-600' }}">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="{{ icon }}"/></svg>
+                {{ label }}
+            </a>
+            {% endfor %}
+            <button type="button" onclick="toggleMobileMenu()" class="flex flex-col items-center justify-center gap-1 text-xs text-gray-600">
+                <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24" aria-hidden="true"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 6h16M4 12h16M4 18h16"/></svg>
+                Mas
+            </button>
+        </div>
+    </nav>
     {% endif %}
 
-    <div class="max-w-7xl mx-auto px-4 py-4 md:py-6">
+    <p id="offline-banner" role="status" class="hidden bg-yellow-100 text-yellow-800 text-sm text-center px-4 py-2">Sin conexion. No podra guardar cambios.</p>
+
+    <main class="max-w-7xl mx-auto px-4 pt-4 md:py-6 {{ 'pb-24' if current_user.is_authenticated else 'pb-4' }}">
         {% with messages = get_flashed_messages(with_categories=true) %}
         {% if messages %}
         <script>
@@ -156,7 +180,7 @@
         {% endwith %}
 
         {% block content %}{% endblock %}
-    </div>
+    </main>
 
     <script>
     function toggleMobileMenu() {
@@ -183,6 +207,53 @@
             document.getElementById('config-dropdown').classList.add('hidden');
         }
     });
+
+    if ('serviceWorker' in navigator) navigator.serviceWorker.register('/sw.js');
+
+    function updateOnlineStatus() {
+        document.getElementById('offline-banner').classList.toggle('hidden', navigator.onLine);
+    }
+    window.addEventListener('online', updateOnlineStatus);
+    window.addEventListener('offline', updateOnlineStatus);
+    updateOnlineStatus();
+
+    // Submitting offline would leave the page and lose what was typed.
+    document.addEventListener('submit', function(e) {
+        if (navigator.onLine) return;
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        Swal.fire({
+            icon: 'warning',
+            titleText: 'Sin conexion',
+            text: 'No se guardo. Sus datos siguen en pantalla; intente de nuevo al recuperar la conexion.'
+        });
+    }, true);
+
+    var installButton = document.getElementById('install-app');
+    var installPrompt = null;
+    var isIos = /iphone|ipad|ipod/i.test(navigator.userAgent);
+    if (installButton) {
+        window.addEventListener('beforeinstallprompt', function(e) {
+            e.preventDefault();
+            installPrompt = e;
+            installButton.classList.remove('hidden');
+        });
+        window.addEventListener('appinstalled', function() {
+            installButton.classList.add('hidden');
+        });
+        // iOS has no install prompt, only the share menu.
+        if (isIos && !navigator.standalone) installButton.classList.remove('hidden');
+        installButton.addEventListener('click', function() {
+            closeMobileMenu();
+            if (installPrompt) {
+                installPrompt.prompt();
+                installPrompt = null;
+                installButton.classList.add('hidden');
+            } else {
+                Swal.fire({ icon: 'info', titleText: 'Instalar aplicacion', text: 'Toque Compartir y luego "Agregar a pantalla de inicio".' });
+            }
+        });
+    }
 
     document.addEventListener('submit', function(e) {
         var el = e.target;

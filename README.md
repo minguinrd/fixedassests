@@ -55,6 +55,9 @@ Sistema web para la gestion e inventario de activos fijos de una organizacion. P
 
 ### Interfaz de Usuario
 - Diseno responsive con Tailwind CSS v3
+- Barra de navegacion inferior y controles tactiles en telefonos
+- Instalable como aplicacion (PWA); requiere HTTPS, salvo en `localhost`
+- Aviso sin conexion: consultar y guardar datos requiere red
 - Navegacion intuitiva con barra lateral
 - Favicon personalizado (icono de edificio)
 

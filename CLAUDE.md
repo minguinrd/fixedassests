@@ -55,10 +55,13 @@ docker compose up -d --build   # requires SECRET_KEY; seeds, then runs gunicorn
 
 **Backups** use SQLite's backup API, so they only work with a file-based SQLite URI. In Docker, uploaded logos (`app/static/images/`) persist through their own volume.
 
+**PWA:** `app/routes/pwa.py` serves the manifest (named from `Settings`), `/sw.js` and `/offline`. The service worker (`app/static/sw.js`) deliberately caches only the offline page, since other pages hold private data; bump `CACHE` there when `offline.html` changes. `base.html` blocks form submits while offline. Browsers only enable all this over HTTPS or on `localhost`.
+
 ## Conventions
 
 - Forms are plain HTML read from `request.form` (no WTForms classes). CSRF protection is global, so every POST form needs the hidden `csrf_token` input.
 - Destructive actions are POST forms with a `data-confirm="..."` attribute, which `base.html` turns into a SweetAlert2 dialog. `flash()` messages appear as toasts, with categories `success`, `danger`, `warning` and `info`.
 - List templates render a desktop table and separate mobile cards, so change both. In the inspection checklist both layouts submit the same field names; its script keeps them in sync.
 - UI text is mostly written without accents ("Categoria", "Contrasena").
+- Below `md` navigation is the `#tab-bar` in `base.html` plus the "Mas" drawer; `md` and up uses the top bar. Phone touch sizes (44px targets, 16px fields) come from the media query in `input.css`, not from per-element classes.
 - Tailwind only scans `app/templates/**/*.html`; classes built in Python will not be compiled.

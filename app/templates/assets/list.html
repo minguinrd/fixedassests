@@ -8,13 +8,13 @@
         <a href="{{ url_for('assets.import_assets') }}" class="bg-blue-600 hover:bg-blue-700 text-white font-medium py-2 px-3 md:px-4 rounded-md transition text-sm">
             Importar CSV
         </a>
+        {% endif %}
         <a href="{{ url_for('assets.export_csv') }}" class="bg-green-600 hover:bg-green-700 text-white font-medium py-2 px-3 md:px-4 rounded-md transition text-sm">
             CSV
         </a>
         <a href="{{ url_for('assets.export_pdf') }}" class="bg-red-600 hover:bg-red-700 text-white font-medium py-2 px-3 md:px-4 rounded-md transition text-sm">
             PDF
         </a>
-        {% endif %}
         <a href="{{ url_for('assets.create_asset') }}" class="bg-primary-900 hover:bg-primary-800 text-white font-medium py-2 px-3 md:px-4 rounded-md transition text-sm">
             + Nuevo Activo
         </a>
@@ -32,7 +32,7 @@
                 <select name="category_id" onchange="this.form.submit()" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500">
                     <option value="">Todas las categorias</option>
                     {% for cat in categories %}
-                    <option value="{{ cat.id }}" {{ 'selected' if selected_category == cat.id|string }}>{{ cat.name }}</option>
+                    <option value="{{ cat.id }}" {{ 'selected' if selected_category == cat.id }}>{{ cat.name }}</option>
                     {% endfor %}
                 </select>
             </div>
@@ -40,7 +40,7 @@
                 <select name="location_id" onchange="this.form.submit()" class="w-full px-3 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-primary-500" {{ 'disabled' if group_by == 'location' }}>
                     <option value="">Todas las ubicaciones</option>
                     {% for loc in locations %}
-                    <option value="{{ loc.id }}" {{ 'selected' if selected_location == loc.id|string }}>{{ loc.name }}</option>
+                    <option value="{{ loc.id }}" {{ 'selected' if selected_location == loc.id }}>{{ loc.name }}</option>
                     {% endfor %}
                 </select>
             </div>
@@ -283,10 +283,10 @@
 
 {% set ns = namespace(base_url=url_for('assets.list_assets')) %}
 {% set filter_params = '&group_by=flat' %}
-{% if search %}{% set filter_params = filter_params + '&search=' + search %}{% endif %}
-{% if selected_category %}{% set filter_params = filter_params + '&category_id=' + selected_category %}{% endif %}
-{% if selected_location %}{% set filter_params = filter_params + '&location_id=' + selected_location %}{% endif %}
-{% if selected_status %}{% set filter_params = filter_params + '&status=' + selected_status %}{% endif %}
+{% if search %}{% set filter_params = filter_params + '&search=' + search|urlencode %}{% endif %}
+{% if selected_category %}{% set filter_params = filter_params + '&category_id=' ~ selected_category %}{% endif %}
+{% if selected_location %}{% set filter_params = filter_params + '&location_id=' ~ selected_location %}{% endif %}
+{% if selected_status %}{% set filter_params = filter_params + '&status=' + selected_status|urlencode %}{% endif %}
 
 <div class="mt-4 flex flex-col sm:flex-row items-center justify-between gap-4">
     <div class="flex items-center space-x-2 text-sm text-gray-600">

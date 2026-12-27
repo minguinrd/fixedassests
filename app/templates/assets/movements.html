@@ -6,13 +6,13 @@
 <div class="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-3 mb-6">
     <h1 class="text-xl md:text-2xl font-bold text-gray-800">Historial de Movimientos</h1>
     <div class="flex flex-wrap gap-2">
-        {% if current_user.is_admin() %}
         <a href="{{ url_for('assets.export_movements_csv_route', asset_id=selected_asset) }}" class="bg-green-600 hover:bg-green-700 text-white font-medium py-2 px-3 md:px-4 rounded-md transition text-sm">
             CSV
         </a>
         <a href="{{ url_for('assets.export_movements_pdf_route', asset_id=selected_asset) }}" class="bg-red-600 hover:bg-red-700 text-white font-medium py-2 px-3 md:px-4 rounded-md transition text-sm">
             PDF
         </a>
+        {% if current_user.is_admin() %}
         <form method="POST" action="{{ url_for('assets.clear_movements') }}" style="display:inline" data-confirm="SEGURO que desea eliminar TODO el historial de movimientos? Esta accion no se puede deshacer.">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <button type="submit" class="bg-red-800 hover:bg-red-900 text-white font-medium py-2 px-3 md:px-4 rounded-md transition text-sm">
@@ -31,7 +31,7 @@
                 <select name="asset_id" class="w-full border-gray-300 rounded-md shadow-sm focus:ring-primary-500 focus:border-primary-500 text-sm">
                     <option value="">Todos los activos</option>
                     {% for asset in assets %}
-                    <option value="{{ asset.id }}" {% if selected_asset == asset.id|string %}selected{% endif %}>
+                    <option value="{{ asset.id }}" {% if selected_asset == asset.id %}selected{% endif %}>
                         {{ asset.codigo_interno }} - {{ asset.description }}
                     </option>
                     {% endfor %}

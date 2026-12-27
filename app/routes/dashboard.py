@@ -1,15 +1,17 @@
-import csv
-import io
-
-from flask import Blueprint, flash, make_response, redirect, render_template, request, send_file, url_for
+from flask import Blueprint, flash, redirect, render_template, request, url_for
 from flask_login import login_required
 from sqlalchemy import func
 
 from app import db
 from app.models import Asset, AssetMovement, Category, Location, STATUSES, STATUS_MAP
-from app.utils.decorators import admin_required
-from app.utils import format_local_time
-from app.utils.export import export_assets_csv, export_assets_pdf, export_movements_csv, export_movements_pdf
+from app.utils.export import (
+    csv_response,
+    export_assets_csv,
+    export_assets_pdf,
+    export_movements_csv,
+    export_movements_pdf,
+    pdf_response,
+)
 
 dashboard_bp = Blueprint("dashboard", __name__)
 
@@ -66,7 +68,6 @@ def reports():
     report_type = request.args.get("type", "category")
 
     report_data = {}
-    assets = []
 
     if report_type == "category":
         categories = Category.query.order_by(Category.name).all()
@@ -76,7 +77,6 @@ def reports():
         uncat = Asset.query.filter_by(category_id=None).all()
         if uncat:
             report_data["Sin categoria"] = uncat
-        assets = Asset.query.all()
     elif report_type == "location":
         locations = Location.query.order_by(Location.name).all()
         for loc in locations:
@@ -85,13 +85,9 @@ def reports():
         unloc = Asset.query.filter_by(location_id=None).all()
         if unloc:
             report_data["Sin ubicacion"] = unloc
-        assets = Asset.query.all()
     elif report_type == "status":
         for key, label in STATUSES:
             report_data[label] = Asset.query.filter_by(status=key).all()
-        assets = Asset.query.all()
-    elif report_type == "movements":
-        assets = []
     elif report_type == "full":
         all_assets = Asset.query.order_by(Asset.codigo_interno).all()
         for asset in all_assets:
@@ -100,7 +96,6 @@ def reports():
                 report_data[loc_name] = []
             report_data[loc_name].append(asset)
 
-    movements = []
     if report_type == "movements":
         all_movements = AssetMovement.query.order_by(AssetMovement.moved_at.desc()).all()
         for m in all_movements:
@@ -113,66 +108,42 @@ def reports():
         "dashboard/reports.html",
         report_type=report_type,
         report_data=report_data,
-        assets=assets,
-        movements=movements,
         status_map=STATUS_MAP,
     )
+
+
+# report type -> (PDF title, file name, sort column)
+ASSET_REPORTS = {
+    "full": ("Inventario de Activos Fijos", "inventario_completo", Asset.location_id),
+    "category": ("Inventario por Categoria", "category_activos", Category.name),
+    "location": ("Inventario por Ubicacion", "location_activos", Location.name),
+    "status": ("Inventario por Estado", "status_activos", Asset.status),
+}
 
 
 @dashboard_bp.route("/reports/export/<report_type>/<fmt>")
 @login_required
 def export_report(report_type, fmt):
-    if report_type == "full":
-        assets = Asset.query.order_by(Asset.location_id, Asset.codigo_interno).all()
-        if fmt == "csv":
-            csv_data = export_assets_csv(assets)
-            response = make_response(csv_data)
-            response.headers["Content-Type"] = "text/csv; charset=utf-8"
-            response.headers["Content-Disposition"] = "attachment; filename=inventario_completo.csv"
-            return response
-        elif fmt == "pdf":
-            pdf_data = export_assets_pdf(assets)
-            response = make_response(pdf_data)
-            response.headers["Content-Type"] = "application/pdf"
-            response.headers["Content-Disposition"] = "attachment; filename=inventario_completo.pdf"
-            return response
+    if fmt not in ("csv", "pdf"):
+        report_type = None
 
-    elif report_type == "movements":
+    if report_type == "movements":
         movements = AssetMovement.query.order_by(AssetMovement.to_location_id, AssetMovement.moved_at.desc()).all()
         if fmt == "csv":
-            csv_data = export_movements_csv(movements)
-            response = make_response(csv_data)
-            response.headers["Content-Type"] = "text/csv; charset=utf-8"
-            response.headers["Content-Disposition"] = "attachment; filename=historial_movimientos.csv"
-            return response
-        elif fmt == "pdf":
-            pdf_data = export_movements_pdf(movements)
-            response = make_response(pdf_data)
-            response.headers["Content-Type"] = "application/pdf"
-            response.headers["Content-Disposition"] = "attachment; filename=historial_movimientos.pdf"
-            return response
+            return csv_response(export_movements_csv(movements), "historial_movimientos.csv")
+        return pdf_response(export_movements_pdf(movements), "historial_movimientos.pdf")
 
-    elif report_type in ("category", "location", "status"):
-        assets = Asset.query.order_by(Asset.location_id, Asset.codigo_interno).all()
-        if report_type == "category":
-            title = "Inventario por Categoria"
-        elif report_type == "location":
-            title = "Inventario por Ubicacion"
-        else:
-            title = "Inventario por Estado"
-
+    if report_type in ASSET_REPORTS:
+        title, filename, sort_column = ASSET_REPORTS[report_type]
+        assets = (
+            Asset.query.outerjoin(Asset.category)
+            .outerjoin(Asset.location)
+            .order_by(sort_column.asc().nullslast(), Asset.codigo_interno)
+            .all()
+        )
         if fmt == "csv":
-            csv_data = export_assets_csv(assets)
-            response = make_response(csv_data)
-            response.headers["Content-Type"] = "text/csv; charset=utf-8"
-            response.headers["Content-Disposition"] = f"attachment; filename={report_type}_activos.csv"
-            return response
-        elif fmt == "pdf":
-            pdf_data = export_assets_pdf(assets)
-            response = make_response(pdf_data)
-            response.headers["Content-Type"] = "application/pdf"
-            response.headers["Content-Disposition"] = f"attachment; filename={report_type}_activos.pdf"
-            return response
+            return csv_response(export_assets_csv(assets), f"{filename}.csv")
+        return pdf_response(export_assets_pdf(assets, title), f"{filename}.pdf")
 
     flash("Tipo de reporte o formato no valido.", "danger")
     return redirect(url_for("dashboard.reports"))

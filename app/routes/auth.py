@@ -3,27 +3,24 @@ from flask_login import current_user, login_required, login_user, logout_user
 from werkzeug.security import check_password_hash, generate_password_hash
 
 from app import db, limiter
-from app.models import AuditLog, User
+from app.models import AssetMovement, AuditLog, Inspection, User
+from app.utils.audit import log_audit
 from app.utils.decorators import admin_required
 
 auth_bp = Blueprint("auth", __name__)
 
+ROLES = ("user", "admin")
 
-def _log_audit(action, resource, resource_id=None, details=None):
-    log = AuditLog(
-        user_id=current_user.id if current_user.is_authenticated else None,
-        action=action,
-        resource=resource,
-        resource_id=resource_id,
-        details=details,
-        ip_address=request.remote_addr,
-    )
-    db.session.add(log)
-    db.session.commit()
+
+def _safe_next(target):
+    """Return target only if it is a path on this site (browsers read '\\' as '/' and drop tabs/newlines)."""
+    if not target or not target.startswith("/") or target.startswith("//"):
+        return None
+    return None if any(c in target for c in "\\\t\r\n") else target
 
 
 @auth_bp.route("/login", methods=["GET", "POST"])
-@limiter.limit("5/minute")
+@limiter.limit("5/minute", methods=["POST"])
 def login():
     if current_user.is_authenticated:
         return redirect(url_for("dashboard.index"))
@@ -35,12 +32,12 @@ def login():
 
         if user and check_password_hash(user.password_hash, password):
             login_user(user)
-            _log_audit("login", "user", user.id, f"User {user.username} logged in")
-            next_page = request.args.get("next")
+            log_audit("login", "user", user.id, f"User {user.username} logged in")
+            next_page = _safe_next(request.args.get("next"))
             flash("Sesion iniciada correctamente.", "success")
             return redirect(next_page or url_for("dashboard.index"))
         else:
-            _log_audit("login_failed", "user", details=f"Failed login attempt for {username}")
+            log_audit("login_failed", "user", details=f"Failed login attempt for {username}")
             flash("Usuario o contrasena incorrectos.", "danger")
 
     return render_template("auth/login.html")
@@ -49,7 +46,7 @@ def login():
 @auth_bp.route("/logout")
 @login_required
 def logout():
-    _log_audit("logout", "user", current_user.id, f"User {current_user.username} logged out")
+    log_audit("logout", "user", current_user.id, f"User {current_user.username} logged out")
     logout_user()
     flash("Sesion cerrada.", "info")
     return redirect(url_for("auth.login"))
@@ -72,7 +69,7 @@ def profile():
         else:
             current_user.password_hash = generate_password_hash(new_password)
             db.session.commit()
-            _log_audit("password_change", "user", current_user.id)
+            log_audit("password_change", "user", current_user.id)
             flash("Contrasena actualizada correctamente.", "success")
 
     return render_template("auth/profile.html")
@@ -98,6 +95,8 @@ def create_user():
 
         if not username or not full_name or not password:
             flash("Todos los campos son obligatorios.", "danger")
+        elif role not in ROLES:
+            flash("Rol no valido.", "danger")
         elif User.query.filter_by(username=username).first():
             flash("El nombre de usuario ya existe.", "danger")
         else:
@@ -109,7 +108,7 @@ def create_user():
             )
             db.session.add(user)
             db.session.commit()
-            _log_audit("create", "user", user.id, f"Created user {username}")
+            log_audit("create", "user", user.id, f"Created user {username}")
             flash("Usuario creado correctamente.", "success")
             return redirect(url_for("auth.list_users"))
 
@@ -126,17 +125,26 @@ def edit_user(user_id):
         return redirect(url_for("auth.list_users"))
 
     if request.method == "POST":
-        user.full_name = request.form.get("full_name", "").strip()
-        user.role = request.form.get("role", "user")
+        full_name = request.form.get("full_name", "").strip()
+        role = request.form.get("role", "user")
         new_password = request.form.get("password", "").strip()
 
-        if new_password:
-            user.password_hash = generate_password_hash(new_password)
+        if not full_name:
+            flash("El nombre completo es obligatorio.", "danger")
+        elif role not in ROLES:
+            flash("Rol no valido.", "danger")
+        elif user.id == current_user.id and role != "admin":
+            flash("No puede quitarse a si mismo el rol de administrador.", "danger")
+        else:
+            user.full_name = full_name
+            user.role = role
+            if new_password:
+                user.password_hash = generate_password_hash(new_password)
 
-        db.session.commit()
-        _log_audit("update", "user", user.id, f"Updated user {user.username}")
-        flash("Usuario actualizado correctamente.", "success")
-        return redirect(url_for("auth.list_users"))
+            db.session.commit()
+            log_audit("update", "user", user.id, f"Updated user {user.username}")
+            flash("Usuario actualizado correctamente.", "success")
+            return redirect(url_for("auth.list_users"))
 
     return render_template("auth/user_form.html", user=user)
 
@@ -146,13 +154,22 @@ def edit_user(user_id):
 @admin_required
 def delete_user(user_id):
     user = db.session.get(User, user_id)
-    if user and user.id != current_user.id:
+    if not user:
+        flash("Usuario no encontrado.", "danger")
+    elif user.id == current_user.id:
+        flash("No se puede eliminar el usuario actual.", "danger")
+    elif (
+        Inspection.query.filter_by(user_id=user.id).first()
+        or AssetMovement.query.filter_by(user_id=user.id).first()
+    ):
+        flash("No se puede eliminar un usuario con inspecciones o movimientos registrados.", "danger")
+    else:
         username = user.username
+        # SQLite reuses ids: a stale reference would point to the next user created.
+        AuditLog.query.filter_by(user_id=user.id).update({"user_id": None})
         db.session.delete(user)
         db.session.commit()
-        _log_audit("delete", "user", user_id, f"Deleted user {username}")
+        log_audit("delete", "user", user_id, f"Deleted user {username}")
         flash("Usuario eliminado correctamente.", "success")
-    else:
-        flash("No se puede eliminar el usuario actual.", "danger")
 
     return redirect(url_for("auth.list_users"))

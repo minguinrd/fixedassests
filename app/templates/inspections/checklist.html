@@ -111,8 +111,7 @@
                                 <td class="px-3 py-3 text-center">
                                     <input type="checkbox" name="item_{{ item.asset.id }}_verified"
                                         class="location-checkbox w-5 h-5 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
-                                        {% if item.location_verified %}checked{% endif %}
-                                        onchange="updateCounters()">
+                                        {% if item.location_verified %}checked{% endif %}>
                                 </td>
                                 <td class="px-3 py-3">
                                     <select name="item_{{ item.asset.id }}_location_found" class="location-found-select border border-gray-300 rounded-md px-2 py-1 text-sm w-full {% if item.location_verified %}hidden{% endif %}">
@@ -156,8 +155,7 @@
                             </div>
                             <input type="checkbox" name="item_{{ item.asset.id }}_verified"
                                 class="location-checkbox w-5 h-5 text-primary-600 border-gray-300 rounded focus:ring-primary-500"
-                                {% if item.location_verified %}checked{% endif %}
-                                onchange="updateCounters()">
+                                {% if item.location_verified %}checked{% endif %}>
                         </div>
                         <div class="flex flex-wrap gap-x-4 gap-y-0.5 text-xs text-gray-500 mb-2">
                             {% if item.asset.codigo_msp %}<span>MSP: {{ item.asset.codigo_msp }}</span>{% endif %}
@@ -191,20 +189,29 @@
 
 <script>
 document.addEventListener('DOMContentLoaded', function() {
-    var checkboxes = document.querySelectorAll('.location-checkbox');
-    checkboxes.forEach(function(cb) {
-        cb.addEventListener('change', function() {
-            var row = this.closest('tr, .checklist-row');
-            var select = row.querySelector('.location-found-select');
-            if (this.checked) {
-                select.classList.add('hidden');
-                select.value = '';
+    var form = document.getElementById('checklist-form');
+
+    function toggleLocationFound(cb) {
+        var row = cb.closest('.checklist-row');
+        row.querySelector('.location-found-select').classList.toggle('hidden', cb.checked);
+        if (cb.checked) row.querySelector('select').value = '';
+    }
+
+    // The desktop and mobile layouts both submit every field, so keep their values identical.
+    form.addEventListener('input', function(e) {
+        if (!e.target.name) return;
+        form.querySelectorAll('[name="' + e.target.name + '"]').forEach(function(el) {
+            if (el.type === 'checkbox') {
+                el.checked = e.target.checked;
+                toggleLocationFound(el);
             } else {
-                select.classList.remove('hidden');
+                el.value = e.target.value;
             }
         });
-        cb.dispatchEvent(new Event('change'));
+        updateCounters();
     });
+
+    form.querySelectorAll('.location-checkbox').forEach(toggleLocationFound);
     updateCounters();
 });
 

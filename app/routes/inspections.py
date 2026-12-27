@@ -1,9 +1,10 @@
-from flask import Blueprint, abort, flash, make_response, redirect, render_template, request, url_for
+from flask import Blueprint, abort, flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 
 from app import db
 from app.models import Asset, Inspection, InspectionItem, INSPECTION_STATUSES, Location
 from app.utils.decorators import admin_required
+from app.utils.export import csv_response, pdf_response
 from app.utils.inspection_export import export_inspections_csv, export_inspections_pdf
 
 inspections_bp = Blueprint("inspections", __name__)
@@ -90,7 +91,7 @@ def checklist(id):
         for item in inspection.items:
             prefix = f"item_{item.asset_id}"
             item.location_verified = request.form.get(f"{prefix}_verified") == "on"
-            item.location_found_id = request.form.get(f"{prefix}_location_found") or None
+            item.location_found_id = request.form.get(f"{prefix}_location_found", type=int)
             item.notes = request.form.get(f"{prefix}_notes", "").strip() or None
 
         if request.form.get("mark_complete") == "1":
@@ -136,10 +137,7 @@ def export_inspection_csv(id):
     if not inspection:
         abort(404)
     csv_data = export_inspections_csv([inspection])
-    response = make_response(csv_data)
-    response.headers["Content-Type"] = "text/csv; charset=utf-8"
-    response.headers["Content-Disposition"] = f"attachment; filename=inspeccion_{id}.csv"
-    return response
+    return csv_response(csv_data, f"inspeccion_{id}.csv")
 
 
 @inspections_bp.route("/inspections/<int:id>/export/pdf")
@@ -150,10 +148,7 @@ def export_inspection_pdf(id):
     if not inspection:
         abort(404)
     pdf_data = export_inspections_pdf([inspection])
-    response = make_response(pdf_data)
-    response.headers["Content-Type"] = "application/pdf"
-    response.headers["Content-Disposition"] = f"attachment; filename=inspeccion_{id}.pdf"
-    return response
+    return pdf_response(pdf_data, f"inspeccion_{id}.pdf")
 
 
 @inspections_bp.route("/inspections/export/csv")
@@ -168,10 +163,7 @@ def export_csv():
 
     inspections = query.order_by(Inspection.inspection_date.desc()).all()
     csv_data = export_inspections_csv(inspections)
-    response = make_response(csv_data)
-    response.headers["Content-Type"] = "text/csv; charset=utf-8"
-    response.headers["Content-Disposition"] = "attachment; filename=inspecciones.csv"
-    return response
+    return csv_response(csv_data, "inspecciones.csv")
 
 
 @inspections_bp.route("/inspections/export/pdf")
@@ -186,7 +178,4 @@ def export_pdf():
 
     inspections = query.order_by(Inspection.inspection_date.desc()).all()
     pdf_data = export_inspections_pdf(inspections)
-    response = make_response(pdf_data)
-    response.headers["Content-Type"] = "application/pdf"
-    response.headers["Content-Disposition"] = "attachment; filename=inspecciones.pdf"
-    return response
+    return pdf_response(pdf_data, "inspecciones.pdf")

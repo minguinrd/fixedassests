@@ -16,7 +16,7 @@ Sistema web para la gestion e inventario de activos fijos de una organizacion. P
 - Filtros por categoria, ubicacion y estado
 
 ### Codigos de Barras y Etiquetas
-- Generacion automatica de codigos de barras Code39
+- Generacion automatica de codigos de barras Code128
 - Etiquetas imprimibles con codigo, descripcion, categoria y ubicacion
 - Descarga de imagenes PNG
 
@@ -158,7 +158,6 @@ npm run dev
 5. **Crear archivo `.env`**
 ```bash
 SECRET_KEY=tu-clave-secreta-aqui
-DATABASE_URL=sqlite:///instance/fixedassets.db
 ```
 
 6. **Inicializar la base de datos con datos de ejemplo**
@@ -236,7 +235,7 @@ fixedassests/
 | Variable | Descripcion | Valor por defecto |
 |----------|-------------|-------------------|
 | `SECRET_KEY` | Clave secreta para sesiones Flask | `dev-secret-key-change-in-production` |
-| `DATABASE_URL` | URL de conexion a la base de datos | `sqlite:///instance/fixedassets.db` |
+| `DATABASE_URL` | URL de conexion a la base de datos | `instance/fixedassets.db` (use una ruta absoluta si la cambia) |
 
 ## API de Rutas
 
@@ -257,8 +256,8 @@ fixedassests/
 | `/<id>/delete` | POST | Eliminar activo (admin) |
 | `/<id>/barcode` | GET | Descargar codigo de barras PNG |
 | `/<id>/print-label` | GET | Descargar etiqueta PNG |
-| `/export/csv` | GET | Exportar a CSV (admin) |
-| `/export/pdf` | GET | Exportar a PDF (admin) |
+| `/export/csv` | GET | Exportar a CSV |
+| `/export/pdf` | GET | Exportar a PDF |
 | `/movements` | GET | Historial de movimientos |
 | `/import` | GET, POST | Importar desde CSV (admin) |
 | `/import/template` | GET | Descargar plantilla CSV (admin) |
@@ -297,6 +296,7 @@ services:
       - "5000:5000"
     volumes:
       - ./instance:/app/instance
+      - ./instance/images:/app/app/static/images
     environment:
       - SECRET_KEY=${SECRET_KEY:-super-secret-key-change-me}
       - DATABASE_URL=sqlite:////app/instance/fixedassets.db
@@ -315,6 +315,7 @@ services:
       - "5000:5000"
     volumes:
       - ./instance:/app/instance
+      - ./instance/images:/app/app/static/images
     environment:
       - SECRET_KEY=${SECRET_KEY:-super-secret-key-change-me}
       - DATABASE_URL=sqlite:////app/instance/fixedassets.db

@@ -4,6 +4,7 @@ import io
 from app import db
 from app.models import Asset, Category, Location, STATUSES
 from app.utils.codes import generate_unique_code
+from app.utils.export import csv_unescape
 
 
 STATUS_LABEL_TO_KEY = {label.lower(): key for key, label in STATUSES}
@@ -45,13 +46,14 @@ def import_assets_csv(file_content):
             skipped.append({"line": line_num, "reason": "Faltan columnas requeridas"})
             continue
 
-        codigo_msp = row[1].strip() if len(row) > 1 else ""
-        codigo_nacional = row[2].strip() if len(row) > 2 else ""
-        description = row[3].strip() if len(row) > 3 else ""
-        color = row[4].strip() if len(row) > 4 else ""
-        category_name = row[5].strip() if len(row) > 5 else ""
-        location_name = row[6].strip() if len(row) > 6 else ""
-        status_label = row[7].strip() if len(row) > 7 else "activo"
+        row = [csv_unescape(cell.strip()) for cell in row]
+        codigo_msp = row[1] if len(row) > 1 else ""
+        codigo_nacional = row[2] if len(row) > 2 else ""
+        description = row[3] if len(row) > 3 else ""
+        color = row[4] if len(row) > 4 else ""
+        category_name = row[5] if len(row) > 5 else ""
+        location_name = row[6] if len(row) > 6 else ""
+        status_label = row[7] if len(row) > 7 else "activo"
 
         if not description:
             skipped.append({"line": line_num, "reason": "Descripcion vacia"})

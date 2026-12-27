@@ -1,16 +1,28 @@
+import io
+import logging
 import os
-from pathlib import Path
+import re
+import xml.etree.ElementTree as ET
 
 import barcode
 from barcode.writer import SVGWriter
+from flask import current_app
 from PIL import Image, ImageDraw, ImageFont
 
+logger = logging.getLogger(__name__)
 
-def _svg_dimensions(svg_path):
-    import re
-    import xml.etree.ElementTree as ET
-    tree = ET.parse(svg_path)
-    root = tree.getroot()
+FONT_DIR = "/usr/share/fonts/truetype/dejavu"
+
+
+def _load_font(name, size):
+    try:
+        return ImageFont.truetype(f"{FONT_DIR}/{name}.ttf", size)
+    except OSError:
+        return ImageFont.load_default()
+
+
+def _svg_dimensions(svg):
+    root = ET.fromstring(svg)
     viewbox = root.get("viewBox", "")
     if viewbox:
         parts = viewbox.split()
@@ -25,41 +37,40 @@ def _svg_dimensions(svg_path):
     return w, h
 
 
-def generate_barcode_svg(code: str, output_path: str) -> str:
-    code128 = barcode.get("code128", code, writer=SVGWriter())
-    saved_path = code128.save(output_path, {"module_width": 0.3, "module_height": 10, "quiet_zone": 2})
-    return saved_path
+def _render_barcode(code, width, options=None):
+    """Render a Code128 barcode in memory; returns None if it cannot be rasterized."""
+    buf = io.BytesIO()
+    barcode.get("code128", code, writer=SVGWriter()).write(buf, options)
+    svg = buf.getvalue()
+    try:
+        import cairosvg
+
+        svg_w, svg_h = _svg_dimensions(svg)
+        png = cairosvg.svg2png(bytestring=svg, output_width=width, output_height=int(width * svg_h / svg_w))
+        return Image.open(io.BytesIO(png)).convert("RGB")
+    except Exception:  # cairosvg raises OSError when libcairo is missing
+        logger.exception("Could not rasterize barcode %s", code)
+        return None
 
 
 def generate_barcode_image(code: str) -> Image.Image:
-    code128 = barcode.get("code128", code, writer=SVGWriter())
-
-    tmp_dir = Path("/tmp/barcodes")
-    tmp_dir.mkdir(parents=True, exist_ok=True)
-    tmp_path = str(tmp_dir / code)
-    saved_svg = code128.save(tmp_path)
-
-    svg_path = Path(saved_svg)
-    if not svg_path.suffix:
-        svg_path = svg_path.with_suffix(".svg")
-
-    try:
-        import cairosvg
-        svg_w, svg_h = _svg_dimensions(str(svg_path))
-        target_w = 400
-        target_h = int(target_w * svg_h / svg_w)
-        png_path = str(tmp_dir / f"{code}.png")
-        cairosvg.svg2png(url=str(svg_path), write_to=png_path, output_width=target_w, output_height=target_h)
-        return Image.open(png_path).convert("RGB")
-    except (ImportError, Exception):
+    img = _render_barcode(code, 400)
+    if img is None:
         img = Image.new("RGB", (400, 100), "white")
-        draw = ImageDraw.Draw(img)
-        try:
-            font = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 14)
-        except (OSError, IOError):
-            font = ImageFont.load_default()
-        draw.text((10, 40), code, fill="black", font=font)
-        return img
+        ImageDraw.Draw(img).text((10, 40), code, fill="black", font=_load_font("DejaVuSans", 14))
+    return img
+
+
+def _load_logo(logo_path):
+    try:
+        logo = Image.open(os.path.join(current_app.static_folder, logo_path)).convert("RGBA")
+    except Exception:
+        logger.warning("Could not load logo %s", logo_path)
+        return None
+    logo = logo.resize((28, 28), Image.Resampling.LANCZOS)
+    bg = Image.new("RGB", logo.size, "white")
+    bg.paste(logo, mask=logo.split()[3])
+    return bg
 
 
 def generate_label_image(codigo_interno: str, description: str, codigo_msp: str, codigo_nacional: str, app_name: str = "", logo_path: str = None) -> Image.Image:
@@ -67,71 +78,37 @@ def generate_label_image(codigo_interno: str, description: str, codigo_msp: str,
     img = Image.new("RGB", (width, height), "white")
     draw = ImageDraw.Draw(img)
 
-    try:
-        font_bold = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 14)
-        font_normal = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf", 14)
-        font_small = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 12)
-        font_brand = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 13)
-        font_code_header = ImageFont.truetype("/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf", 12)
-    except (OSError, IOError):
-        font_bold = ImageFont.load_default()
-        font_normal = ImageFont.load_default()
-        font_small = ImageFont.load_default()
-        font_brand = ImageFont.load_default()
-        font_code_header = ImageFont.load_default()
+    font_bold = _load_font("DejaVuSans-Bold", 14)
+    font_small = _load_font("DejaVuSans-Bold", 12)
+    font_brand = _load_font("DejaVuSans-Bold", 13)
 
     margin = 8
     y = margin
 
-    if logo_path:
-        import flask
-        full_path = os.path.join(flask.current_app.static_folder, logo_path)
-        if os.path.exists(full_path):
-            try:
-                logo_img = Image.open(full_path).convert("RGBA")
-                logo_img = logo_img.resize((28, 28), Image.Resampling.LANCZOS)
-                if logo_img.mode == "RGBA":
-                    bg = Image.new("RGB", logo_img.size, "white")
-                    bg.paste(logo_img, mask=logo_img.split()[3])
-                    logo_img = bg
-                img.paste(logo_img, (margin, y))
-            except Exception:
-                draw.rectangle([(margin, y), (margin + 28, y + 28)], fill="#e5e7eb", outline="#9ca3af")
-                draw.text((margin + 8, y + 6), "?", fill="#6b7280", font=font_brand)
-        else:
-            draw.rectangle([(margin, y), (margin + 28, y + 28)], fill="#e5e7eb", outline="#9ca3af")
-            draw.text((margin + 8, y + 6), "?", fill="#6b7280", font=font_brand)
+    logo = _load_logo(logo_path) if logo_path else None
+    if logo:
+        img.paste(logo, (margin, y))
     else:
         draw.rectangle([(margin, y), (margin + 28, y + 28)], fill="#e5e7eb", outline="#9ca3af")
-        draw.text((margin + 9, y + 6), "F", fill="#6b7280", font=font_brand)
+        draw.text((margin + 9, y + 6), "?" if logo_path else "F", fill="#6b7280", font=font_brand)
 
     draw.text((margin + 34, y + 5), app_name or "Activos Fijos", fill="#1e3a5f", font=font_brand)
 
-    code_x = width - margin - draw.textlength(codigo_interno, font=font_code_header)
-    draw.text((code_x, y + 5), codigo_interno, fill="#1e3a5f", font=font_code_header)
+    code_x = width - margin - draw.textlength(codigo_interno, font=font_small)
+    draw.text((code_x, y + 5), codigo_interno, fill="#1e3a5f", font=font_small)
 
     y += 34
 
-    code128 = barcode.get("code128", codigo_interno, writer=SVGWriter())
-    tmp_dir = Path("/tmp/barcodes")
-    tmp_dir.mkdir(parents=True, exist_ok=True)
-    svg_path = code128.save(str(tmp_dir / codigo_interno), {"module_width": 0.3, "module_height": 10, "quiet_zone": 2})
-
     barcode_w = width - (margin * 2)
     barcode_h = 100
-    try:
-        import cairosvg
-        svg_w, svg_h = _svg_dimensions(str(svg_path))
-        target_w = barcode_w
-        target_h = int(target_w * svg_h / svg_w)
-        png_path = str(tmp_dir / f"{codigo_interno}.png")
-        cairosvg.svg2png(url=str(svg_path), write_to=png_path, output_width=target_w, output_height=target_h)
-        barcode_img = Image.open(png_path).convert("RGB")
+    barcode_img = _render_barcode(
+        codigo_interno, barcode_w, {"module_width": 0.3, "module_height": 10, "quiet_zone": 2}
+    )
+    if barcode_img:
         barcode_img = barcode_img.resize((barcode_w, barcode_h), Image.Resampling.LANCZOS)
-    except (ImportError, Exception):
+    else:
         barcode_img = Image.new("RGB", (barcode_w, barcode_h), "lightgray")
-        draw_temp = ImageDraw.Draw(barcode_img)
-        draw_temp.text((10, 18), codigo_interno, fill="black", font=font_small)
+        ImageDraw.Draw(barcode_img).text((10, 18), codigo_interno, fill="black", font=font_small)
 
     img.paste(barcode_img, (margin, y))
     y += barcode_h + 4
@@ -145,7 +122,6 @@ def generate_label_image(codigo_interno: str, description: str, codigo_msp: str,
 
     codes_line = f"MSP: {codigo_msp or '-'}  |  Nac: {codigo_nacional or '-'}"
     draw.text((margin, y), codes_line, fill="#4b5563", font=font_small)
-    y += 16
 
     draw.rectangle([(0, 0), (width - 1, height - 1)], outline="black", width=1)
 
